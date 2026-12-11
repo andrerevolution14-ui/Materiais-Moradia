@@ -17,11 +17,11 @@
    }
   },
   "wall-tile": {
-   "mask": "ia--wall-tile",
+   "mask": "ia--wall-tile-catalogue",
    "images": {
-    "urban-bege-30": "/pano/ia/cozinha/wall-tile--urban-bege-30.webp",
-    "urban-branco-30": "/pano/ia/cozinha/wall-tile--urban-branco-30.webp",
-    "certeca-compacto-parede": "/pano/ia/cozinha/wall-tile--certeca-compacto-parede.webp"
+    "urban-bege-30": "/pano/ia/cozinha/wall-tile--urban-bege-30-catalogue.webp",
+    "urban-branco-30": "/pano/ia/cozinha/wall-tile--urban-branco-30-catalogue.webp",
+    "certeca-compacto-parede": "/pano/ia/cozinha/wall-tile--certeca-compacto-parede-catalogue.webp"
    }
   },
   "sala/floor-dry": {
