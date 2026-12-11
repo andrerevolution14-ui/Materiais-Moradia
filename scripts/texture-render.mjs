@@ -38,14 +38,39 @@ async function loadTex(id) {
   }
   return {meta, levels};
 }
-function sample(T, u, v, texels, wrap = true) {   // u, v em [0,1) (repetidos); texels: quantos texels cabem num píxel da vista
-  const L = T.levels[Math.max(0, Math.min(T.levels.length - 1, Math.round(Math.log2(Math.max(1, texels)))))];
+function sampleLevel(L, u, v, wrap = true) {
   if (wrap) { u -= Math.floor(u); v -= Math.floor(v); } else { u = Math.min(0.9999, Math.max(0, u)); v = Math.min(0.9999, Math.max(0, v)); }
   const x = u * L.w - 0.5, y = v * L.h - 0.5, x0 = Math.floor(x), y0 = Math.floor(y), fx = x - x0, fy = y - y0;
   const at = (xx, yy, k) => { xx = ((xx % L.w) + L.w) % L.w; yy = wrap ? ((yy % L.h) + L.h) % L.h : Math.min(L.h - 1, Math.max(0, yy)); return L.f[(yy * L.w + xx) * 3 + k]; };
   const o = [0, 0, 0];
   for (let k = 0; k < 3; k++) o[k] = (at(x0, y0, k) * (1 - fx) + at(x0 + 1, y0, k) * fx) * (1 - fy) + (at(x0, y0 + 1, k) * (1 - fx) + at(x0 + 1, y0 + 1, k) * fx) * fy;
   return o;
+}
+function sample(T, u, v, texels, wrap = true) {
+  const lod = Math.max(0, Math.min(T.levels.length - 1, Math.log2(Math.max(1, texels))));
+  const lo = Math.floor(lod), hi = Math.min(lo + 1, T.levels.length - 1), f = lod - lo;
+  const a = sampleLevel(T.levels[lo], u, v, wrap);
+  if (!f) return a;
+  const b = sampleLevel(T.levels[hi], u, v, wrap);
+  return a.map((v, k) => v * (1 - f) + b[k] * f);
+}
+// The floor footprint is elongated at grazing angles. Isotropic mip selection
+// blurs the grain in both directions. Filter only along its actual long axis.
+function sampleFloor(T, u, v, dx, dy) {
+  const W = T.levels[0].w, H = T.levels[0].h;
+  const ax = dx[0] * W, ay = dx[1] * H, bx = dy[0] * W, by = dy[1] * H;
+  const xx = ax * ax + bx * bx, yy = ay * ay + by * by, xy = ax * ay + bx * by;
+  const major = Math.sqrt(Math.max(0, (xx + yy + Math.hypot(xx - yy, 2 * xy)) / 2));
+  const minor = Math.abs(ax * by - ay * bx) / Math.max(major, 1e-8);
+  const footprint = Math.max(1, minor, major / 8), taps = Math.max(1, Math.min(8, Math.ceil(major / footprint)));
+  if (taps === 1) return sample(T, u, v, footprint);
+  const angle = .5 * Math.atan2(2 * xy, xx - yy), du = Math.cos(angle) * major / W, dv = Math.sin(angle) * major / H;
+  const color = [0, 0, 0];
+  for (let i = 0; i < taps; i++) {
+    const offset = (i + .5) / taps - .5, c = sample(T, u + du * offset, v + dv * offset, footprint);
+    for (let k = 0; k < 3; k++) color[k] += c[k] / taps;
+  }
+  return color;
 }
 
 // ---- máscara e luz da foto (na resolução pequena, para os parâmetros)
@@ -188,6 +213,27 @@ async function render(T, W, srcPano, out) {
       }
     }
   }
+  // Recover the existing contact shadows close to furniture and skirting.
+  // Broad illumination smoothing must not make chair/table feet float. Limit
+  // this to dark residuals near the material edge, away from the broken nadir.
+  if (mode === 'floor' && process.env.FLOOR_CONTACT === '1') {
+    const blur = (b, sigma) => sharp(b, {raw: {width: W, height: Hh, channels: 1}}).blur(sigma).extractChannel(0).raw().toBuffer();
+    const [fineL, fineW, edge] = await Promise.all([blur(LW, Math.max(.3, .65 * s)), blur(Wt, Math.max(.3, .65 * s)), blur(M, 5 * s)]);
+    for (let y = Hh / 2 | 0; y < Hh; y++) {
+      const pitch = (.5 - (y + .5) / Hh) * Math.PI, radius = H / Math.tan(-pitch);
+      const radial = Math.max(0, Math.min(1, (radius - .25) / .4));
+      if (!radial) continue;
+      for (let x = 0; x < W; x++) {
+        const p = y * W + x;
+        if (M[p] < 128 || fineW[p] < 20) continue;
+        const detail = Math.min(255, fineL[p] / fineW[p] * 255);
+        const proximity = Math.min(1, (255 - edge[p]) / 60);
+        // A dead band rejects small wood grain contrasts, keeping only shadows.
+        const shadow = Math.max(0, Lp[p] - detail - 5);
+        Lp[p] = Math.max(0, Math.round(Lp[p] - shadow * proximity * radial));
+      }
+    }
+  }
   const RGBp = mode === 'paint' ? await sharp(base, {raw: {width: W, height: Hh, channels: 3}}).blur(Math.max(0.3, 6 * s)).raw().toBuffer() : null;
   // luz de referência: mediana da luminância (linear) dentro da máscara
   const ls = []; for (let p = 0; p < W * Hh; p += 7) if (M[p] >= 128) ls.push(lin[Lp[p]]); ls.sort((a, b) => a - b);
@@ -225,7 +271,11 @@ async function render(T, W, srcPano, out) {
     if (mode === 'floor') {
       if (d[1] > -0.02) continue;
       const t = H / -d[1], X = d[0] * t, Z = d[2] * t, u = (X * ca + Z * sa) / tw, v = (-X * sa + Z * ca) / th;
-      c = sample(T, u, v, t * dA / Math.max(0.05, -d[1]) / tw * TW);
+      const radius = Math.hypot(X, Z), yaw = Math.atan2(X, Z), sy = Math.sin(yaw), cy = Math.cos(yaw);
+      const dr = H / (d[1] * d[1]) * dA;
+      const dx = [(radius * cy * ca - radius * sy * sa) * dA / tw, (-radius * cy * sa - radius * sy * ca) * dA / th];
+      const dy = [(sy * ca + cy * sa) * dr / tw, (-sy * sa + cy * ca) * dr / th];
+      c = sampleFloor(T, u, v, dx, dy);
     } else if (mode === 'paint') {
       c = sample(T, x / W * 8, y / Hh * 4, 1);
     } else if (mode === 'wall') {
@@ -255,7 +305,7 @@ async function render(T, W, srcPano, out) {
       o[p * 3 + k] = Math.round(base[p * 3 + k] * (1 - coverage) + srgb(v) * coverage);
     }
   }
-  await sharp(o, {raw: {width: W, height: Hh, channels: 3}}).webp({quality: 88, effort: 4}).toFile(out);
+  await sharp(o, {raw: {width: W, height: Hh, channels: 3}}).webp({quality: +(process.env.QUALITY || 88), effort: 5}).toFile(out);
 }
 
 const IAV = existsSync('data/ia-variants.json') ? JSON.parse(readFileSync('data/ia-variants.json', 'utf8')) : {};
@@ -263,7 +313,7 @@ const entry = ((IAV[scene] ??= {})[key] = {part, ...(process.env.OWNER ? {owner:
 for (const id of products) {
   const T = await loadTex(id);
   const name = `${file}--${id}${suffix}.webp`;
-  await render(T, 5760, `public/pano/hd/${scene}.webp`, `public/pano/hd/ia/${scene}/${name}`);
+  await render(T, 5760, process.env.BASEHD || `public/pano/hd/${scene}.webp`, `public/pano/hd/ia/${scene}/${name}`);
   // Both tiers share exactly the same geometry, lighting and mask boundaries.
   await sharp(`public/pano/hd/ia/${scene}/${name}`).resize(MW, MH).webp({quality: 88, effort: 5}).toFile(`public/pano/ia/${scene}/${name}`);
   entry.images[id] = `/pano/ia/${scene}/${name}`;
