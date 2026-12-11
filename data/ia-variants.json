@@ -19,12 +19,14 @@
   "wall-tile": {
    "mask": "ia--wall-tile",
    "images": {
-    "urban-bege-30": "/pano/ia/cozinha/wall-tile--urban-bege-30-areia-remate.webp",
-    "urban-branco-30": "/pano/ia/cozinha/wall-tile--urban-branco-30-juntas.webp",
-    "certeca-compacto-parede": "/pano/ia/cozinha/wall-tile--certeca-compacto-parede-juntas.webp"
+    "urban-bege-30": "/pano/ia/cozinha/wall-tile--urban-bege-30-nicho.webp",
+    "urban-branco-30": "/pano/ia/cozinha/wall-tile--urban-branco-30-nicho.webp",
+    "certeca-compacto-parede": "/pano/ia/cozinha/wall-tile--certeca-compacto-parede-nicho.webp"
    },
    "masks": {
-    "urban-bege-30": "ia--wall-tile-areia-remate"
+    "urban-bege-30": "ia--wall-tile-urban-bege-30-nicho",
+    "urban-branco-30": "ia--wall-tile-urban-branco-30-nicho",
+    "certeca-compacto-parede": "ia--wall-tile-certeca-compacto-parede-nicho"
    }
   },
   "sala/floor-dry": {

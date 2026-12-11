@@ -211,13 +211,12 @@ const wall = variants.cozinha['wall-tile'];
 for(const id of ['urban-bege-30', ...Object.keys(profiles)]) {
   const square = id === 'urban-bege-30';
   const name = 'wall-tile--' + id;
-  const url = '/pano/ia/cozinha/'+name+(square ? '-areia-remate.webp' : '-juntas.webp');
+  const url = '/pano/ia/cozinha/'+name+'-nicho.webp';
   const hd = 'public/pano/hd/ia/cozinha/'+name+'.webp';
   const original = await sharp(hd).extract(crop).removeAlpha().raw().toBuffer();
   const updated = square ? await applySandFinish(squareBeige(original)) : widen(original,profiles[id]);
   // Outside the original mask the browser displays the room photograph. A
   // flat lossless surround keeps the overlay small without altering the wall.
-  const raw = {width:crop.width, height:crop.height, channels:3};
   async function savePatch(data, rect, size, path) {
     await sharp(data,{raw:{width:rect.width,height:rect.height,channels:3}})
       .extend({left:rect.left,top:rect.top,right:size.width-rect.left-rect.width,
@@ -225,38 +224,20 @@ for(const id of ['urban-bege-30', ...Object.keys(profiles)]) {
       .webp({lossless:true,effort:5}).toFile(path);
   }
   const hdSize = await sharp(hd).metadata();
-  if (square) {
-    const mask = 'ia--wall-tile-areia-remate';
-    await finishReveal(updated,crop,hdSize,'public/pano/masks/cozinha/'+mask+'.png');
-    wall.masks = {...wall.masks,[id]:mask};
-  }
+  const mask='ia--wall-tile-'+id+'-nicho';
+  await finishReveal(updated,crop,hdSize,'public/pano/masks/cozinha/'+mask+'.png',id);
+  wall.masks = {...wall.masks,[id]:mask};
   await savePatch(updated,crop,hdSize,'public'+url.replace('/pano/','/pano/hd/'));
 
-  // Apply the signed colour difference to the original mobile image. Resize
-  // in panorama coordinates so both tiers align even at fractional pixels.
+  // Sample the completed recess in panorama coordinates for the mobile tier.
   const sd = 'public/pano/ia/cozinha/'+name+'.webp';
   const size = await sharp(sd).metadata();
   const scale = size.width / panoramaWidth;
   const left = Math.floor(crop.left*scale), top = Math.floor(crop.top*scale);
   const rect = {left,top,width:Math.ceil((crop.left+crop.width)*scale)-left,
     height:Math.ceil((crop.top+crop.height)*scale)-top};
-  let mobile;
-  if (square) {
-    // Downsampling the completed square layout avoids ghosts of the old
-    // horizontal joints produced by the independent mobile JPEG/WebP source.
-    mobile = await sharp('public'+url.replace('/pano/','/pano/hd/'))
-      .resize(size.width,size.height).extract(rect).removeAlpha().raw().toBuffer();
-  } else {
-    const delta = Buffer.alloc(updated.length);
-    for(let i=0;i<delta.length;i++) delta[i]=Math.max(0,Math.min(255,128+updated[i]-original[i]));
-    const fullDelta = await sharp(delta,{raw}).extend({left:crop.left,top:crop.top,
-      right:hdSize.width-crop.left-crop.width,bottom:hdSize.height-crop.top-crop.height,
-      background:'#808080'}).raw().toBuffer();
-    const smallDelta = await sharp(fullDelta,{raw:{width:hdSize.width,height:hdSize.height,channels:3}})
-      .resize(size.width,size.height,{kernel:'linear'}).extract(rect).raw().toBuffer();
-    mobile = await sharp(sd).extract(rect).removeAlpha().raw().toBuffer();
-    for(let i=0;i<mobile.length;i++) mobile[i]=Math.max(0,Math.min(255,mobile[i]+smallDelta[i]-128));
-  }
+  const mobile=await sharp('public'+url.replace('/pano/','/pano/hd/'))
+    .resize(size.width,size.height).extract(rect).removeAlpha().raw().toBuffer();
   await savePatch(mobile,rect,size,'public'+url);
   wall.images[id]=url;
 }
