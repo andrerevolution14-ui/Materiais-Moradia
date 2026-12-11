@@ -18,6 +18,9 @@ const [scene, key, mode, ...products] = process.argv.slice(2);
 const file = key.replace('/', '--'), part = key.split('/').pop().split('~')[0];
 const H = +(process.env.H ?? 1.6);
 const maskName = process.env.MASK || file;
+// Versioned assets keep previous renders available and invalidate browser caches.
+const suffix = process.env.SUFFIX || '';
+const outMaskName = `ia--${file}${suffix}`;
 mkdirSync(`public/pano/ia/${scene}`, {recursive: true}); mkdirSync(`public/pano/hd/ia/${scene}`, {recursive: true});
 const lin = new Float32Array(256); for (let i = 0; i < 256; i++) { const c = i / 255; lin[i] = c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }
 const srgb = v => { v = Math.max(0, Math.min(1, v)); return Math.round(255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055)); };
@@ -143,7 +146,7 @@ async function render(T, W, srcPano, out) {
   const M = process.env.MASKHD ? await sharp(process.env.MASKHD).greyscale().resize(W, Hh).extractChannel(0).raw().toBuffer()
     : await sharp(M0, {raw: {width: MW, height: MH, channels: 1}}).resize(W, Hh).extractChannel(0).raw().toBuffer();
   const Lb = Buffer.alloc(W * Hh); for (let p = 0; p < W * Hh; p++) Lb[p] = (base[p * 3] * 54 + base[p * 3 + 1] * 183 + base[p * 3 + 2] * 19) >> 8;
-  const sig = {floor: 4, paint: 1.6, door: 3, wall: +(process.env.SIG || 10)}[mode] * s;
+  const sig = {floor: +(process.env.SIG || 4), paint: 1.6, door: 3, wall: +(process.env.SIG || 10)}[mode] * s;
   // objetos escuros dentro da superfície (placa do autoclismo, interruptores, puxadores, juntas): ficam como na foto e não
   // entram na média da luz (senão deixam uma auréola escura à volta)
   const Lbig = await sharp(Lb, {raw: {width: W, height: Hh, channels: 1}}).blur(Math.max(0.3, 10 * s)).extractChannel(0).raw().toBuffer();
@@ -156,11 +159,34 @@ async function render(T, W, srcPano, out) {
   const bl = async b => sharp(b, {raw: {width: W, height: Hh, channels: 1}}).blur(Math.max(0.3, sig)).extractChannel(0).raw().toBuffer();
   const [LWb, Wtb, Lplain] = await Promise.all([bl(LW), bl(Wt), bl(Lb)]);
   const Lp = Buffer.alloc(W * Hh); for (let p = 0; p < W * Hh; p++) Lp[p] = Wtb[p] > 8 ? Math.min(255, Math.round(LWb[p] / Wtb[p] * 255)) : Lplain[p];
-  // por baixo da câmara a foto tem a costura do panorama (raios em estrela): aí a luz vem de uma média muito larga
+  // Filter nadir lighting on the ground plane, not in equirectangular pixels.
+  // Longitude is undefined at the pole: a horizontal image blur leaves a radial seam there.
   if (mode === 'floor') {
-    const Lw = await sharp(Lp, {raw: {width: W, height: Hh, channels: 1}}).blur(40 * s).extractChannel(0).raw().toBuffer();
-    for (let y = 0; y < Hh; y++) { const pitch = (0.5 - (y + 0.5) / Hh) * Math.PI, t = Math.min(1, Math.max(0, (-pitch - 1.15) / 0.25)); if (!t) continue;
-      for (let x = 0; x < W; x++) { const p = y * W + x; Lp[p] = Math.round(Lp[p] * (1 - t) + Lw[p] * t); } }
+    const N = 512, R = 2.2, shade = Buffer.alloc(N * N), weight = Buffer.alloc(N * N);
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      const X = ((i + .5) / N * 2 - 1) * R, Z = ((j + .5) / N * 2 - 1) * R;
+      const u = Math.min(W - 1, Math.floor((.5 + Math.atan2(X, Z) / (2 * Math.PI)) * W));
+      const v = Math.min(Hh - 1, Math.floor((.5 + Math.atan2(H, Math.hypot(X, Z)) / Math.PI) * Hh));
+      const p = v * W + u, q = j * N + i;
+      if (M[p] >= 128) { shade[q] = Lp[p]; weight[q] = 255; }
+    }
+    const blurGround = b => sharp(b, {raw: {width: N, height: N, channels: 1}}).blur(N * .28 / (2 * R)).extractChannel(0).raw().toBuffer();
+    const [Sg, Wg] = await Promise.all([blurGround(shade), blurGround(weight)]);
+    const groundLight = (i, j) => { const p = Math.max(0, Math.min(N - 1, j)) * N + Math.max(0, Math.min(N - 1, i)); return Wg[p] > 4 ? Sg[p] / Wg[p] * 255 : null; };
+    for (let y = Hh / 2 | 0; y < Hh; y++) {
+      const pitch = (.5 - (y + .5) / Hh) * Math.PI, radius = H / Math.tan(-pitch);
+      if (radius > 1.9) continue;
+      const t = Math.min(1, Math.max(0, (1.9 - radius) / 1.1)), mix = t * t * (3 - 2 * t);
+      for (let x = 0; x < W; x++) {
+        const yaw = ((x + .5) / W - .5) * 2 * Math.PI;
+        const gx = (Math.sin(yaw) * radius / R + 1) * N / 2 - .5, gz = (Math.cos(yaw) * radius / R + 1) * N / 2 - .5;
+        const ix = Math.floor(gx), iz = Math.floor(gz), fx = gx - ix, fz = gz - iz;
+        const values = [groundLight(ix, iz), groundLight(ix + 1, iz), groundLight(ix, iz + 1), groundLight(ix + 1, iz + 1)];
+        if (values.some(v => v === null)) continue;
+        const value = (values[0] * (1 - fx) + values[1] * fx) * (1 - fz) + (values[2] * (1 - fx) + values[3] * fx) * fz;
+        const p = y * W + x; Lp[p] = Math.round(Lp[p] * (1 - mix) + value * mix);
+      }
+    }
   }
   const RGBp = mode === 'paint' ? await sharp(base, {raw: {width: W, height: Hh, channels: 3}}).blur(Math.max(0.3, 6 * s)).raw().toBuffer() : null;
   // luz de referência: mediana da luminância (linear) dentro da máscara
@@ -184,6 +210,10 @@ async function render(T, W, srcPano, out) {
     }
   }
   let tintRef = [1, 1, 1];
+  if (mode === 'floor' && process.env.FLOOR_ALBEDO) {
+    Lref = +process.env.FLOOR_ALBEDO;
+    light = (process.env.FLOOR_LIGHT || '1,1,1').split(',').map(Number);
+  }
   if (RGBp) { const r = [[], [], []]; for (let p = 0; p < W * Hh; p += 7) if (M[p] >= 128) { const l = lin[Lp[p]] || 1e-4; for (let k = 0; k < 3; k++) r[k].push(lin[RGBp[p * 3 + k]] / l); } tintRef = r.map(a => { a.sort((x, y) => x - y); return a[a.length >> 1] || 1; }); }
   // tinta: a parede da foto é branca (albedo ~0,85): a luz é Lp/0,85; a tinta (albedo c) fica c·Lp/0,85
   const paintK = Lref / 0.85;
@@ -219,20 +249,28 @@ async function render(T, W, srcPano, out) {
       let v = c[k] * sh;
       if (RGBp) v *= (lin[RGBp[p * 3 + k]] / (lin[Lp[p]] || 1e-4)) * paintK;   // cor da luz da foto (quente) e brilho: as paredes da foto são brancas (~0,85)
       else v *= light[k];
-      o[p * 3 + k] = Math.round(base[p * 3 + k] * (1 - a) + srgb(v) * a);
+      // The browser applies the component mask once. Pre-blending it here too
+      // would retain a rim of the old wood around chair legs and skirting.
+      const coverage = process.env.LAYER === '1' ? 1 : a;
+      o[p * 3 + k] = Math.round(base[p * 3 + k] * (1 - coverage) + srgb(v) * coverage);
     }
   }
   await sharp(o, {raw: {width: W, height: Hh, channels: 3}}).webp({quality: 88, effort: 4}).toFile(out);
 }
 
 const IAV = existsSync('data/ia-variants.json') ? JSON.parse(readFileSync('data/ia-variants.json', 'utf8')) : {};
-const entry = ((IAV[scene] ??= {})[key] = {part, ...(process.env.OWNER ? {owner: process.env.OWNER} : {}), mask: `ia--${file}`, images: {}});
+const entry = ((IAV[scene] ??= {})[key] = {part, ...(process.env.OWNER ? {owner: process.env.OWNER} : {}), mask: outMaskName, images: {}});
 for (const id of products) {
   const T = await loadTex(id);
-  await render(T, MW, `public/pano/${scene}.webp`, `public/pano/ia/${scene}/${file}--${id}.webp`);
-  await render(T, 5760, `public/pano/hd/${scene}.webp`, `public/pano/hd/ia/${scene}/${file}--${id}.webp`);
-  entry.images[id] = `/pano/ia/${scene}/${file}--${id}.webp`;
+  const name = `${file}--${id}${suffix}.webp`;
+  await render(T, 5760, `public/pano/hd/${scene}.webp`, `public/pano/hd/ia/${scene}/${name}`);
+  // Both tiers share exactly the same geometry, lighting and mask boundaries.
+  await sharp(`public/pano/hd/ia/${scene}/${name}`).resize(MW, MH).webp({quality: 88, effort: 5}).toFile(`public/pano/ia/${scene}/${name}`);
+  entry.images[id] = `/pano/ia/${scene}/${name}`;
   console.log(scene, key, id);
 }
-await sharp(M0, {raw: {width: MW, height: MH, channels: 1}}).png().toFile(`public/pano/masks/${scene}/ia--${file}.png`);
+const finalMask = process.env.MASKHD
+  ? sharp(await sharp(process.env.MASKHD).greyscale().extractChannel(0).png().toBuffer())
+  : sharp(M0, {raw: {width: MW, height: MH, channels: 1}});
+await finalMask.png().toFile(`public/pano/masks/${scene}/${outMaskName}.png`);
 writeFileSync('data/ia-variants.json', JSON.stringify(IAV, null, 1) + '\n');

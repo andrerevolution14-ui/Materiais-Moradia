@@ -26,11 +26,13 @@
   },
   "sala/floor-dry": {
    "part": "floor-dry",
-   "mask": "ia--sala--floor-dry",
+   "mask": "ia--sala--floor-dry-plano-v2",
    "images": {
-    "floor-lagos": "/pano/ia/cozinha/sala--floor-dry--floor-lagos.webp",
-    "floor-okera": "/pano/ia/cozinha/sala--floor-dry--floor-okera.webp"
-   }
+    "junia-nat340": "/pano/ia/cozinha/sala--floor-dry--junia-nat340-plano-v2.webp",
+    "floor-lagos": "/pano/ia/cozinha/sala--floor-dry--floor-lagos-plano-v2.webp",
+    "floor-okera": "/pano/ia/cozinha/sala--floor-dry--floor-okera-plano-v2.webp"
+   },
+   "none": "/pano/ia/cozinha/sala--floor-dry--junia-nat340-plano-v2.webp"
   },
   "interior-door~0": {
    "part": "interior-door",
