@@ -148,16 +148,72 @@ function widen(photo, profile) {
   return out;
 }
 
+// Project the four ceramic faces extracted from the design reference onto
+// the panorama. The control points are the ends of the LED and counter at
+// each joint. Objects in front of the wall have zero coverage in the matte.
+async function applySandFinish(photo) {
+  const asset = 'scripts/variants/cozinha-bege-';
+  const [atlas, coverage, softCoverage] = await Promise.all([
+    sharp(asset+'referencia.webp').removeAlpha().raw().toBuffer({resolveWithObject:true}),
+    sharp(asset+'superficie.png').extractChannel(0).raw().toBuffer(),
+    sharp(asset+'superficie.png').blur(5).extractChannel(0).raw().toBuffer()
+  ]);
+  const panelSize = atlas.info.height;
+  const cuts = [
+    [56,72,269],[151,71,257],[303,66,266],[498,63,278],
+    [727,60,289],[963,58,293],[992,52,333]
+  ];
+  const clamp = (n,lo,hi) => Math.min(hi,Math.max(lo,n));
+  const yaw = x => 2*Math.PI*((crop.left+x+.5)/panoramaWidth-.5);
+  const elevation = y => Math.tan(Math.PI*(.5-(crop.top+y+.5)/(panoramaWidth/2)));
+  const out = Buffer.from(photo);
+  for (let section=0; section<cuts.length-1; section++) {
+    const [left,topA,bottomA] = cuts[section];
+    const [right,topB,bottomB] = cuts[section+1];
+    const side = section===0 || section===cuts.length-2;
+    const panel = clamp(section-1,0,3);
+    const normal = .441 + (section===0 ? -Math.PI/2 : section===5 ? Math.PI/2 : 0);
+    const planeX = x => Math.tan(yaw(x)-normal);
+    for (let x=left; x<right; x++) {
+      const t=(x-left)/(right-left);
+      const u=(planeX(x)-planeX(left))/(planeX(right)-planeX(left));
+      const s=clamp(side ? .6-.3*u : u,0,1)*(panelSize-1);
+      const col=Math.floor(s), fx=s-col;
+      const top=topA+(topB-topA)*t, bottom=bottomA+(bottomB-bottomA)*t;
+      const start=elevation(top), span=elevation(bottom)-start;
+      const edge=x-left <= right-x ? x-left : x-right;
+      const joint=-24*Math.exp(-((edge/.9)**2))+7*Math.exp(-(((edge-1.25)/.8)**2));
+      for (let y=Math.floor(top); y<=Math.ceil(bottom); y++) {
+        const pixel=y*crop.width+x;
+        if (!coverage[pixel]) continue;
+        const v=clamp((elevation(y)-start)/span,0,1)*(panelSize-1);
+        const row=Math.floor(v), fy=v-row;
+        const at=(i,j)=>(j*atlas.info.width+panel*panelSize+i)*3;
+        const a=at(col,row), b=at(Math.min(col+1,panelSize-1),row);
+        const step=row<panelSize-1 ? 3*atlas.info.width : 0;
+        const blend=coverage[pixel]/255*(.24+.58*softCoverage[pixel]/255);
+        for (let k=0;k<3;k++) {
+          const sample = offset => atlas.data[a+k+offset]*(1-fx)+atlas.data[b+k+offset]*fx;
+          const face = (sample(0)*(1-fy)+sample(step)*fy)*(side ? .9 : 1);
+          const index=pixel*3+k;
+          out[index]=clamp(Math.round(photo[index]*(1-blend)+(face+joint)*blend),0,255);
+        }
+      }
+    }
+  }
+  return out;
+}
+
 const manifest = 'data/ia-variants.json';
 const variants = JSON.parse(readFileSync(manifest,'utf8'));
 const wall = variants.cozinha['wall-tile'];
 for(const id of ['urban-bege-30', ...Object.keys(profiles)]) {
   const square = id === 'urban-bege-30';
   const name = 'wall-tile--' + id;
-  const url = '/pano/ia/cozinha/'+name+(square ? '-quadrados.webp' : '-juntas.webp');
+  const url = '/pano/ia/cozinha/'+name+(square ? '-quadrados-areia.webp' : '-juntas.webp');
   const hd = 'public/pano/hd/ia/cozinha/'+name+'.webp';
   const original = await sharp(hd).extract(crop).removeAlpha().raw().toBuffer();
-  const updated = square ? squareBeige(original) : widen(original,profiles[id]);
+  const updated = square ? await applySandFinish(squareBeige(original)) : widen(original,profiles[id]);
   // Outside the original mask the browser displays the room photograph. A
   // flat lossless surround keeps the overlay small without altering the wall.
   const raw = {width:crop.width, height:crop.height, channels:3};
