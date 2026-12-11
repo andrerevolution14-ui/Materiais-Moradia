@@ -73,7 +73,7 @@ export async function finishReveal(photo, crop, size, maskPath, id) {
     const inset=Math.min(leftRun,rightRun);
     // Three planes meet at each rear corner. In panorama pixels a horizontal
     // surface below eye level and one overhead converge in opposite directions.
-    const span=10+(16+6*(x-57)/937)*inset;
+    const span=9+(13.5+5*(x-57)/937)*inset;
     const rear=front+span;
     const bottom=heightAt(sill,x);
     const inner=Math.min(x-profile.left,profile.right-x);

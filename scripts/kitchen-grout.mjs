@@ -211,7 +211,7 @@ const wall = variants.cozinha['wall-tile'];
 for(const id of ['urban-bege-30', ...Object.keys(profiles)]) {
   const square = id === 'urban-bege-30';
   const name = 'wall-tile--' + id;
-  const url = '/pano/ia/cozinha/'+name+'-nicho.webp';
+  const url = '/pano/ia/cozinha/'+name+'-nicho-alto.webp';
   const hd = 'public/pano/hd/ia/cozinha/'+name+'.webp';
   const original = await sharp(hd).extract(crop).removeAlpha().raw().toBuffer();
   const updated = square ? await applySandFinish(squareBeige(original)) : widen(original,profiles[id]);
