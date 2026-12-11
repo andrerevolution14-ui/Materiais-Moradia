@@ -95,3 +95,25 @@ input:focus,textarea:focus,select:focus{border-bottom-color:var(--ink)}textarea{
 .matpoint span{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);margin-bottom:4px;white-space:nowrap;font-size:11px;letter-spacing:.06em;padding:5px 10px;background:var(--glass);backdrop-filter:blur(10px);opacity:0;transition:opacity .2s;pointer-events:none}
 .matpoint:hover span,.matpoint:focus span,.matpoint.on span{opacity:1}
 @keyframes matpulse{0%,100%{box-shadow:0 0 0 4px rgba(255,255,255,.25),0 2px 12px rgba(0,0,0,.4)}50%{box-shadow:0 0 0 9px rgba(255,255,255,.08),0 2px 12px rgba(0,0,0,.4)}}
+
+/* The scene stays visible while a complete material replacement is prepared. */
+.render-feedback{position:absolute;left:28px;bottom:92px;max-width:min(420px,calc(100vw - 56px));z-index:6;font-size:12px;line-height:1.5;pointer-events:none}
+.render-feedback:not(:empty){padding:10px 15px;border-radius:4px;background:rgba(17,17,17,.82);backdrop-filter:blur(12px)}
+.render-feedback button{pointer-events:auto;color:#fff;text-decoration:underline;margin-left:10px;min-height:32px}
+.pano-controls{position:absolute;bottom:44px;left:28px;display:flex;align-items:center;padding:4px 8px;background:rgba(17,17,17,.68);backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.25);border-radius:28px;z-index:3}
+.pano-controls button{min-width:44px;min-height:44px;color:#fff;font-size:24px}
+.pano-controls button:first-child{padding:0 12px;font-size:12px;letter-spacing:.04em}
+.control-divider{height:20px;width:1px;background:rgba(255,255,255,.25);margin:0 5px}
+.pano-error{position:absolute;inset:0;display:grid;place-items:center;background:rgba(17,17,17,.8);padding:30px;text-align:center;z-index:7}
+@media(max-width:760px){
+ .pano-controls{left:16px;bottom:40px}
+ .pano-controls.panel-open{bottom:calc(52dvh + 12px)}
+ .render-feedback{left:16px;bottom:100px;max-width:calc(100vw - 32px)}
+ .experience:has(.drawer) .render-feedback{bottom:calc(52dvh + 74px)}
+ .topbar{padding-top:max(14px,env(safe-area-inset-top))}
+ .status{bottom:max(12px,env(safe-area-inset-bottom))}
+ .drawer{padding-bottom:env(safe-area-inset-bottom)}
+}
+@media(prefers-reduced-motion:reduce){.matpoint i{animation:none}.hotspot i,.matpoint i,.actions button{transition:none}}
+@media(min-width:761px) and (max-width:1100px){.where{left:28px;top:94px;transform:none;text-align:left;align-items:flex-start}}
+@media(max-width:760px){.experience:has(.drawer) .status{display:none}}

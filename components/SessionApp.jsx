@@ -7,7 +7,7 @@ import MASKS from '../data/masks.json';
 import VARIANTS from '../data/variants.json';
 import ELEMENTS from '../data/elements.json';
 import IAV from '../data/ia-variants.json';
-import {compose, composeHD, hdSupported, hdUrl, loadImage, maskFocus, maskPoint} from '../lib/panoCompose';
+import {compose, composeHD, hdSupported, maskFocus, maskPoint} from '../lib/panoCompose';
 import {productColor} from '../lib/colors';
 const Casa3D = dynamic(() => import('./Casa3D'), {ssr: false});
 
@@ -20,10 +20,11 @@ const label = id => { const s = sceneById[id]; return s ? `${s.title}${s.detail 
 export default function SessionApp({slug}) {
   const [data, setData] = useState(null), [error, setError] = useState('');
   const [sceneId, setSceneId] = useState(() => (typeof location !== 'undefined' && isShown(location.hash.slice(1))) ? location.hash.slice(1) : SHOWN[0].id);
-  const [panel, setPanel] = useState(() => typeof innerWidth !== 'undefined' && innerWidth < 760 ? null : 'materiais'), [focus, setFocus] = useState(null), [open, setOpen] = useState(null), [colors, setColors] = useState({});
-  const [frame, setFrame] = useState({canvas: null, v: 0}), [busy, setBusy] = useState(true), [msg, setMsg] = useState('');
+  const [panel, setPanel] = useState(null), [focus, setFocus] = useState(null), [open, setOpen] = useState(null), [colors, setColors] = useState({});
+  const [frame, setFrame] = useState({canvas: null, v: 0}), [busy, setBusy] = useState(true), [renderError, setRenderError] = useState(''), [retry, setRetry] = useState(0), [msg, setMsg] = useState('');
   const [aim, setAim] = useState(null), [locked, setLocked] = useState(false);
   const canvasRef = useRef(null), hdRef = useRef(null), hdScene = useRef(null), [hd, setHd] = useState(false), [sharpOn, setSharpOn] = useState(null);
+  const renderedScene = useRef(null), compositionQueue = useRef(Promise.resolve());
   useEffect(() => setHd(hdSupported()), []);
 
   const load = useCallback(async () => {
@@ -87,18 +88,42 @@ export default function SessionApp({slug}) {
     return vl;
   }, [data, focus, colors, sceneId, products, pending]);
   const key = sceneId + JSON.stringify(layers);
-  /* Primeiro a versão pequena (rápida), depois a HD por cima. Quando a HD desta vista já está no ecrã, recompõe só a HD,
-     para não voltar a mostrar a versão desfocada a cada escolha. */
+  /* Retain the current image until a complete replacement is ready. Canceled selections never publish.
+     A single queue also prevents several large decodes/compositions competing on mobile. */
   useEffect(() => {
     let live = true;
     canvasRef.current ||= document.createElement('canvas'); hdRef.current ||= document.createElement('canvas');
-    const show = c => { if (live && c) { setFrame(f => ({canvas: c, v: f.v + 1})); setBusy(false); return true; } };
-    const sharp = () => hd ? composeHD(panoUrl(sceneId), layers, hdRef.current, () => live).then(c => { if (show(c)) { hdScene.current = sceneId; setSharpOn(sceneId); } }).catch(() => {}) : null;
-    if (hd && hdScene.current === sceneId) sharp();
-    else { hdScene.current = null; setSharpOn(null); setBusy(true); compose(panoUrl(sceneId), layers, canvasRef.current, () => live).then(c => { show(c); if (live) sharp(); }); }
-    SCENES.find(s => s.id === sceneId)?.hotspots.forEach(h => isShown(h.target) && loadImage(panoUrl(h.target)));  // pré-carregar vistas vizinhas
+    const show = (c, sharp = false) => {
+      if (!live || !c) return false;
+      renderedScene.current = sceneId;
+      if (sharp) { hdScene.current = sceneId; setSharpOn(sceneId); }
+      setFrame(f => ({canvas: c, v: f.v + 1})); return true;
+    };
+    setBusy(true); setRenderError('');
+    compositionQueue.current = compositionQueue.current.catch(() => {}).then(async () => {
+      if (!live) return;
+      try {
+        const sameHD = hd && hdScene.current === sceneId;
+        if (!sameHD) {
+          hdScene.current = null; setSharpOn(null);
+          const preview = await compose(panoUrl(sceneId), layers, canvasRef.current, () => live);
+          if (!show(preview)) { if (live) throw new Error('Não foi possível carregar esta vista.'); return; }
+        }
+        if (hd && live) {
+          const detailed = await composeHD(panoUrl(sceneId), layers, hdRef.current, () => live, hd);
+          if (!show(detailed, true) && live) {
+            // The chosen material still has to appear if its HD source is unavailable.
+            if (sameHD) show(await compose(panoUrl(sceneId), layers, canvasRef.current, () => live));
+            hdScene.current = null; setSharpOn(null);
+            setRenderError('A imagem de alta resolução não carregou. Tente novamente.');
+          }
+        }
+      } catch (e) {
+        if (live) setRenderError(e.message || 'Não foi possível atualizar o material.');
+      } finally { if (live) setBusy(false); }
+    });
     return () => { live = false; };
-  }, [key, hd]);
+  }, [key, hd, retry]);
 
   /* Ao escolher um material, a câmara vira-se para o elemento. Se não aparecer nesta vista, muda para uma vista onde apareça. */
   function maskFor(id, rid, part, product) {
@@ -106,7 +131,9 @@ export default function SessionApp({slug}) {
     if (el) { const n = VARIANTS[id]?.parts[part]?.renders[product]; return maskUrl(id, n && el.renders[n] ? el.renders[n] : `${part}~${el.k}`); }
     if (els.some(e => e.part === part)) return null;
     const Vs = VARIANTS[id];
-    const ia = IAV[id]?.[part]; if (ia && sceneById[id].room === rid) return maskUrl(id, ia.mask);
+    const entries = Object.entries(IAV[id] || {}).filter(([k, ia]) => (ia.part || k.split('/').pop().split('~')[0]) === part && (ia.owner || (k.includes('/') ? k.split('/')[0] : sceneById[id].room)) === rid);
+    const ia = entries.find(([, ia]) => ia.images[product])?.[1] || entries[0]?.[1];
+    if (ia) return maskUrl(id, ia.mask);
     if (Vs && sceneById[id].room === rid && Vs.parts[part]) { const n = Vs.parts[part].renders[product]; return maskUrl(id, n ? `${part}@${n}` : part); }
     const keys = MASKS[id] || [];
     if (sceneById[id].room === rid && keys.includes(part)) return maskUrl(id, part);
@@ -171,7 +198,16 @@ export default function SessionApp({slug}) {
     Promise.all(groups.filter(x => x.mask).map(x => maskPoint(x.mask).then(p => p && {key: x.key, label: x.label, ...p}))).then(ps => { if (live) setPoints(ps.filter(Boolean)); });
     return () => { live = false; };
   }, [groups]);
-  function openGroup(key) { setPanel('materiais'); setOpen(key); }
+  useEffect(() => {
+    if (panel !== 'materiais' || !open) return;
+    const group = document.querySelector('.drawer .group.open'), list = document.querySelector('.drawer .groups');
+    if (group && list) list.scrollTo({top: list.scrollTop + group.getBoundingClientRect().top - list.getBoundingClientRect().top, behavior: 'instant'});
+  }, [open, panel]);
+  function openGroup(key) {
+    setPanel('materiais'); setOpen(key);
+    const group = groups.find(g => g.key === key);
+    if (group) requestAnimationFrame(() => aimAt(group.rid, group.g.part, baseId(shownSel(group.rid, group.g.part))));
+  }
 
   if (error) return <Center><h1>Sessão indisponível</h1><p>{error}</p></Center>;
   if (!data) return <Center><div className="spinner"/></Center>;
@@ -179,8 +215,11 @@ export default function SessionApp({slug}) {
   const masked = new Set((MASKS[sceneId] || []).filter(k => !k.includes('/') || k.startsWith(scene.room + '/')).map(k => k.split('/').pop()));
 
   return <div className="experience">
-    <Pano source={frame.canvas} version={frame.v} view={scene.view} target={aim?.scene === sceneId ? aim : null} minFov={sharpOn === sceneId ? 50 : 80} hotspots={scene.hotspots.filter(h => isShown(h.target))} points={points.map(p => { const x = groups.find(g => g.key === p.key), sel = x && shownSel(x.rid, x.g.part); return {...p, active: open === p.key && panel === 'materiais', color: sel ? customHex(sel) || colors[sel] : null}; })} onPoint={openGroup} onHotspot={id => { setSceneId(id); setFocus(null); setAim(null); setLocked(false); }} labelFor={label} key={sceneId}/>
-    {busy && <div className="veil"><div className="spinner"/></div>}
+    <Pano source={renderedScene.current === sceneId ? frame.canvas : null} version={frame.v} view={scene.view} target={aim?.scene === sceneId ? aim : null} minFov={sharpOn === sceneId ? 68 : 80} insetPanel={panel !== null} hotspots={scene.hotspots.filter(h => isShown(h.target))} points={points.map(p => { const x = groups.find(g => g.key === p.key), sel = x && shownSel(x.rid, x.g.part); return {...p, active: open === p.key && panel === 'materiais', color: sel ? customHex(sel) || colors[sel] : null}; })} onPoint={openGroup} onHotspot={id => { setSceneId(id); setFocus(null); setAim(null); setLocked(false); }} labelFor={label}/>
+    {busy && renderedScene.current !== sceneId && <div className="veil"><div className="spinner"/></div>}
+    <div className="render-feedback" role="status" aria-live="polite">
+      {renderError ? <><span>{renderError}</span><button onClick={() => setRetry(n => n + 1)}>Tentar novamente</button></> : busy ? <span>A preparar o acabamento…</span> : null}
+    </div>
 
     <header className="topbar">
       <a className="mark" href="/">DOMAINE <i>XXV</i></a>
@@ -201,16 +240,16 @@ export default function SessionApp({slug}) {
           const sel = shownSel(rid, g.part), sv = saved(rid, g.part), pend = pending[pkey(rid, g.part)], isPending = !!pend && pend.scene === sceneId && pend.id !== sv;
           const chosen = products.get(baseId(sel)), isOpen = open === key, shown = elParts.has(g.part) || masked.has(g.part) || !!V || rid !== scene.room;
           return <section key={key} className={'group' + (isOpen ? ' open' : '')}>
-            <button className="group-head" onClick={() => setOpen(isOpen ? null : key)} aria-expanded={isOpen}>
+            <button className="group-head" onClick={() => isOpen ? setOpen(null) : openGroup(key)} aria-expanded={isOpen}>
               <span className="dot" style={{background: customHex(sel) || colors[sel] || 'transparent'}}/>
               <span className="gl"><b>{label}</b><small>{chosen ? chosen.title : 'Por escolher'}{isPending ? ' · por registar' : ''}{!shown ? ' · não visível nesta vista' : ''}</small></span><span className="chev">{isOpen ? '−' : '+'}</span>
             </button>
             {isOpen && <div className="options">{opts.map(p => <button key={p.id} className="option" aria-pressed={baseId(sel) === p.id}
-                onMouseEnter={() => setFocus({rid, part: g.part, id: p.id})} onMouseLeave={() => setFocus(null)} onClick={() => choose(rid, g.part, p.id)}>
+                onClick={() => { setFocus(null); choose(rid, g.part, p.id); }}>
                 {p.thumb ? <img src={p.thumb} alt="" loading="lazy"/> : <span className="noimg"/>}<span><b>{p.title}</b><small>{p.brand}{p.color ? ` · ${p.color}` : ''}</small></span></button>)}
               {g.products.some(p => p.id === 'paint-custom') && <label className="picker">Cor à escolha<input type="color" value={customHex(sel) || '#d9d2c5'} onChange={e => choose(rid, g.part, 'paint-custom#' + e.target.value.slice(1), true)}/></label>}
               {isPending
-                ? <button className="register" disabled={registering === pkey(rid, g.part)} onClick={() => register(rid, g.part)}>{registering === pkey(rid, g.part) ? 'A registar…' : 'Registar'}<small>{sel ? `${chosen?.title || 'Esta escolha'} em todas as vistas onde aparece` : 'Remover esta escolha'}</small></button>
+                ? <button className="register" disabled={busy || !!renderError || registering === pkey(rid, g.part)} onClick={() => register(rid, g.part)}>{registering === pkey(rid, g.part) ? 'A registar…' : 'Registar'}<small>{sel ? `${chosen?.title || 'Esta escolha'} em todas as vistas onde aparece` : 'Remover esta escolha'}</small></button>
                 : sv ? <p className="registered">✓ Registado · aparece em todas as vistas onde se vê</p> : null}
             </div>}
           </section>;

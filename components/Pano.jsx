@@ -8,17 +8,18 @@ const VS = `attribute vec2 p;varying vec2 s;void main(){s=p;gl_Position=vec4(p,0
 /* Amostragem bicúbica (Catmull-Rom, 9 leituras) em vez da bilinear, e um ligeiro reforço de nitidez:
    os panoramas têm pouca resolução para 360°, por isso cada píxel é ampliado e a bilinear deixa tudo desfocado. */
 const FS = `precision highp float;varying vec2 s;uniform sampler2D t;uniform float yaw,pitch,tx,ty;uniform vec2 ts;
+vec3 samplePano(vec2 uv){return texture2D(t,vec2(fract(uv.x),clamp(uv.y,.5/ts.y,1.-.5/ts.y))).rgb;}
 vec3 cr(vec2 uv){vec2 sp=uv*ts,t1=floor(sp-.5)+.5,f=sp-t1;
 vec2 w0=f*(-.5+f*(1.-.5*f)),w1=1.+f*f*(-2.5+1.5*f),w2=f*(.5+f*(2.-1.5*f)),w3=f*f*(-.5+.5*f),w12=w1+w2;
 vec2 p0=(t1-1.)/ts,p3=(t1+2.)/ts,p12=(t1+w2/w12)/ts;
-vec3 r=texture2D(t,vec2(p0.x,p0.y)).rgb*w0.x*w0.y+texture2D(t,vec2(p12.x,p0.y)).rgb*w12.x*w0.y+texture2D(t,vec2(p3.x,p0.y)).rgb*w3.x*w0.y
-+texture2D(t,vec2(p0.x,p12.y)).rgb*w0.x*w12.y+texture2D(t,vec2(p12.x,p12.y)).rgb*w12.x*w12.y+texture2D(t,vec2(p3.x,p12.y)).rgb*w3.x*w12.y
-+texture2D(t,vec2(p0.x,p3.y)).rgb*w0.x*w3.y+texture2D(t,vec2(p12.x,p3.y)).rgb*w12.x*w3.y+texture2D(t,vec2(p3.x,p3.y)).rgb*w3.x*w3.y;return r;}
+vec3 r=samplePano(vec2(p0.x,p0.y))*w0.x*w0.y+samplePano(vec2(p12.x,p0.y))*w12.x*w0.y+samplePano(vec2(p3.x,p0.y))*w3.x*w0.y
++samplePano(vec2(p0.x,p12.y))*w0.x*w12.y+samplePano(vec2(p12.x,p12.y))*w12.x*w12.y+samplePano(vec2(p3.x,p12.y))*w3.x*w12.y
++samplePano(vec2(p0.x,p3.y))*w0.x*w3.y+samplePano(vec2(p12.x,p3.y))*w12.x*w3.y+samplePano(vec2(p3.x,p3.y))*w3.x*w3.y;return r;}
 void main(){vec3 r=vec3(s.x*tx,s.y*ty,1.);float cp=cos(pitch),sp=sin(pitch),cy=cos(yaw),sy=sin(yaw);
 float l=cp*r.y+sp*r.z,h=-sp*r.y+cp*r.z,c=cy*r.x+sy*h,f=-sy*r.x+cy*h;float n=length(vec3(c,l,f));
 vec2 uv=vec2(fract(.5+atan(c,f)/6.2831853),.5-asin(clamp(l/n,-1.,1.))/3.1415927);
-vec3 a=cr(uv);vec2 d=1./ts;vec3 b=(texture2D(t,uv+vec2(d.x,0.)).rgb+texture2D(t,uv-vec2(d.x,0.)).rgb+texture2D(t,uv+vec2(0.,d.y)).rgb+texture2D(t,uv-vec2(0.,d.y)).rgb)*.25;
-gl_FragColor=vec4(clamp(a+(a-b)*.35,0.,1.),1.);}`;
+vec3 a=cr(uv);vec2 d=1./ts;vec3 b=(samplePano(uv+vec2(d.x,0.))+samplePano(uv-vec2(d.x,0.))+samplePano(uv+vec2(0.,d.y))+samplePano(uv-vec2(0.,d.y)))*.25;
+gl_FragColor=vec4(clamp(a+clamp((a-b)*.12,vec3(-.018),vec3(.018)),0.,1.),1.);}`;
 /* Zoom máximo (campo de visão mínimo, em graus): 80 com os panoramas pequenos (1774×887), que abaixo disso ficam desfocados;
    quem usa as versões HD passa minFov mais baixo. */
 const MIN_FOV = 80;
@@ -34,10 +35,10 @@ export function project(view, w, h, yaw, pitch) {
   return {x: (0.5 + 0.5 * rx / rz / tx) * w, y: (0.5 - 0.5 * ry / rz / ty) * h};
 }
 
-export default function Pano({source, version = 0, view: initial, target, locked = false, minFov = MIN_FOV, hotspots = [], onHotspot, labelFor, points = [], onPoint, className, children}) {
+export default function Pano({source, version = 0, view: initial, target, locked = false, minFov = MIN_FOV, insetPanel = false, hotspots = [], onHotspot, labelFor, points = [], onPoint, className, children}) {
   const host = useRef(null), canvas = useRef(null), gl = useRef(null), view = useRef({yaw: 0, pitch: 0, fov: 100}), raf = useRef(0), anim = useRef(0), minF = useRef(minFov), lock = useRef(locked);
   minF.current = minFov; lock.current = locked;
-  const [, tick] = useState(0), [size, setSize] = useState([1, 1]);
+  const [, tick] = useState(0), [size, setSize] = useState([1, 1]), [contextVersion, setContextVersion] = useState(0), [renderError, setRenderError] = useState('');
   const redraw = () => { cancelAnimationFrame(raf.current); raf.current = requestAnimationFrame(() => { draw(); tick(n => n + 1); }); };
 
   function draw() {
@@ -49,33 +50,72 @@ export default function Pano({source, version = 0, view: initial, target, locked
   }
 
   useEffect(() => {
-    const c = canvas.current, g = c.getContext('webgl', {antialias: false, preserveDrawingBuffer: true}); if (!g) return;
-    const sh = (type, src) => { const s = g.createShader(type); g.shaderSource(s, src); g.compileShader(s); return s; };
-    const pr = g.createProgram(); g.attachShader(pr, sh(g.VERTEX_SHADER, VS)); g.attachShader(pr, sh(g.FRAGMENT_SHADER, FS)); g.linkProgram(pr); g.useProgram(pr);
-    const b = g.createBuffer(); g.bindBuffer(g.ARRAY_BUFFER, b); g.bufferData(g.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]), g.STATIC_DRAW);
-    const a = g.getAttribLocation(pr, 'p'); g.enableVertexAttribArray(a); g.vertexAttribPointer(a, 2, g.FLOAT, false, 0, 0);
-    g.u = Object.fromEntries(['yaw', 'pitch', 'tx', 'ty', 'ts'].map(k => [k, g.getUniformLocation(pr, k)]));
-    const tex = g.createTexture(); g.bindTexture(g.TEXTURE_2D, tex);
-    [[g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE], [g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE], [g.TEXTURE_MIN_FILTER, g.LINEAR], [g.TEXTURE_MAG_FILTER, g.LINEAR]].forEach(([k, v]) => g.texParameteri(g.TEXTURE_2D, k, v));
-    gl.current = g;
-    const resize = () => { const r = host.current.getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, 2); c.width = Math.max(1, r.width * d | 0); c.height = Math.max(1, r.height * d | 0); setSize([r.width, r.height]); redraw(); };
-    const ro = new ResizeObserver(resize); ro.observe(host.current); resize();
-    return () => { ro.disconnect(); cancelAnimationFrame(raf.current); gl.current = null; };
-  }, []);
+    const c = canvas.current, g = c.getContext('webgl', {antialias: false, alpha: false, preserveDrawingBuffer: false});
+    if (!g) { setRenderError('Não foi possível iniciar a vista 360° neste navegador.'); return; }
+    let pr, b, tex, ro;
+    const shaders = [];
+    const lost = e => { e.preventDefault(); setRenderError('A recuperar a vista 360°…'); cancelAnimationFrame(raf.current); cancelAnimationFrame(anim.current); };
+    const restored = () => setContextVersion(v => v + 1);
+    c.addEventListener('webglcontextlost', lost); c.addEventListener('webglcontextrestored', restored);
+    try {
+      const sh = (type, src) => {
+        const shader = g.createShader(type); shaders.push(shader); g.shaderSource(shader, src); g.compileShader(shader);
+        if (!g.getShaderParameter(shader, g.COMPILE_STATUS)) throw new Error('Não foi possível preparar a vista 360°.');
+        return shader;
+      };
+      pr = g.createProgram(); g.attachShader(pr, sh(g.VERTEX_SHADER, VS)); g.attachShader(pr, sh(g.FRAGMENT_SHADER, FS)); g.linkProgram(pr);
+      if (!g.getProgramParameter(pr, g.LINK_STATUS)) throw new Error('Não foi possível preparar a vista 360°.');
+      g.useProgram(pr);
+      b = g.createBuffer(); g.bindBuffer(g.ARRAY_BUFFER, b); g.bufferData(g.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]), g.STATIC_DRAW);
+      const a = g.getAttribLocation(pr, 'p'); g.enableVertexAttribArray(a); g.vertexAttribPointer(a, 2, g.FLOAT, false, 0, 0);
+      g.u = Object.fromEntries(['yaw', 'pitch', 'tx', 'ty', 'ts'].map(k => [k, g.getUniformLocation(pr, k)]));
+      tex = g.createTexture(); g.bindTexture(g.TEXTURE_2D, tex);
+      [[g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE], [g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE], [g.TEXTURE_MIN_FILTER, g.LINEAR], [g.TEXTURE_MAG_FILTER, g.LINEAR]].forEach(([k, v]) => g.texParameteri(g.TEXTURE_2D, k, v));
+      // A valid 1×1 texture prevents incomplete-texture errors before the image arrives.
+      g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, 1, 1, 0, g.RGBA, g.UNSIGNED_BYTE, new Uint8Array([18, 18, 18, 255])); g.uniform2f(g.u.ts, 1, 1);
+      gl.current = g; setRenderError('');
+      const max = g.getParameter(g.MAX_RENDERBUFFER_SIZE);
+      const resize = () => {
+        const r = host.current.getBoundingClientRect();
+        const d = Math.min(devicePixelRatio || 1, 2, max / Math.max(r.width, r.height, 1));
+        c.width = Math.max(1, r.width * d | 0); c.height = Math.max(1, r.height * d | 0); setSize([r.width, r.height]); redraw();
+      };
+      ro = new ResizeObserver(resize); ro.observe(host.current); resize();
+    } catch (e) { setRenderError(e.message); }
+    return () => {
+      ro?.disconnect(); cancelAnimationFrame(raf.current); cancelAnimationFrame(anim.current); gl.current = null;
+      c.removeEventListener('webglcontextlost', lost); c.removeEventListener('webglcontextrestored', restored);
+      if (tex) g.deleteTexture(tex); if (b) g.deleteBuffer(b); if (pr) g.deleteProgram(pr); shaders.forEach(s => g.deleteShader(s));
+    };
+  }, [contextVersion]);
 
-  useEffect(() => { const g = gl.current; if (!g || !source) return; g.texImage2D(g.TEXTURE_2D, 0, g.RGB, g.RGB, g.UNSIGNED_BYTE, source); g.uniform2f(g.u.ts, source.width || source.naturalWidth, source.height || source.naturalHeight); redraw(); }, [source, version]);
+  useEffect(() => {
+    const g = gl.current; if (!g || g.isContextLost()) return;
+    if (!source) { g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, 1, 1, 0, g.RGBA, g.UNSIGNED_BYTE, new Uint8Array([18, 18, 18, 255])); g.uniform2f(g.u.ts, 1, 1); redraw(); return; }
+    try {
+      g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, source);
+      if (g.getError() !== g.NO_ERROR) throw new Error('A imagem excede a memória disponível. Volte a abrir a vista.');
+      g.uniform2f(g.u.ts, source.width || source.naturalWidth, source.height || source.naturalHeight); setRenderError(''); redraw();
+    } catch (e) { setRenderError(e.message); }
+  }, [source, version, contextVersion]);
   useEffect(() => { if (initial) { view.current = {...initial}; redraw(); } }, [initial]);
 
   /* target: {yaw, pitch, inset: {right, bottom}} — a câmara roda suavemente até o componente ficar ao centro da parte visível
      do ecrã (descontando o painel aberto à direita ou em baixo), sem mudar o zoom. Arrastar ou rodar a roda interrompe. */
   useEffect(() => {
     const c = canvas.current; if (!target || !c) return;
-    const r = host.current.getBoundingClientRect(), W = r.width || 1, H = r.height || 1, ri = target.inset?.right || 0, bi = target.inset?.bottom || 0;
+    const r = host.current.getBoundingClientRect(), W = r.width || 1, H = r.height || 1;
+    const drawer = host.current.parentElement?.querySelector('.drawer')?.getBoundingClientRect();
+    const inset = drawer ? (drawer.width < W * .7 ? {right: r.right - drawer.left} : {bottom: r.bottom - drawer.top}) : {};
+    const ri = inset.right || 0;
+    const top = host.current.parentElement?.querySelector('.topbar')?.getBoundingClientRect();
+    const ti = top ? Math.max(0, top.bottom - r.top) + 12 : 0;
+    const bi = (inset.bottom || 0) + 68;
     const vw = Math.max(W * 0.3, W - ri), vh = Math.max(H * 0.3, H - bi), k = Math.min(1, W / H / 1.4473684);
     // Só roda até o elemento ficar ao centro da parte visível; o zoom (campo de visão) fica como está.
     const fov = view.current.fov, tx = Math.tan(fov * Math.PI / 360) * k, ty = tx * H / W;
-    const to = {yaw: target.yaw + Math.atan(ri / W * tx), pitch: clamp(target.pitch - Math.atan(bi / H * ty), -1.3, 1.3), fov};
-    const from = {...view.current}, dy = wrap(to.yaw - from.yaw), t0 = performance.now(), D = 900;
+    const to = {yaw: target.yaw + Math.atan(ri / W * tx), pitch: clamp(target.pitch - Math.atan((bi - ti) / H * ty), -1.3, 1.3), fov};
+    const from = {...view.current}, dy = wrap(to.yaw - from.yaw), t0 = performance.now(), D = matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 700;
     const step = now => {
       const e = Math.min(1, (now - t0) / D), s = e < 0.5 ? 4 * e * e * e : 1 - (-2 * e + 2) ** 3 / 2;
       view.current = {yaw: wrap(from.yaw + dy * s), pitch: from.pitch + (to.pitch - from.pitch) * s, fov: from.fov + (to.fov - from.fov) * s};
@@ -84,7 +124,7 @@ export default function Pano({source, version = 0, view: initial, target, locked
     };
     cancelAnimationFrame(anim.current); anim.current = requestAnimationFrame(step);
     return () => cancelAnimationFrame(anim.current);
-  }, [target]);
+  }, [target, size[0], size[1]]);
 
   /* Arrastar para olhar, roda e pinça para aproximar, setas no teclado. */
   useEffect(() => {
@@ -99,14 +139,23 @@ export default function Pano({source, version = 0, view: initial, target, locked
     };
     const up = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; const p = [...pts.values()][0]; last = p || null; };
     const wheel = e => { e.preventDefault(); cancelAnimationFrame(anim.current); zoom(Math.exp(e.deltaY * 0.001)); };
-    const key = e => { const m = {ArrowLeft: [-30, 0], ArrowRight: [30, 0], ArrowUp: [0, -30], ArrowDown: [0, 30]}[e.key]; if (m) { e.preventDefault(); look(...m); } else if (e.key === '+' || e.key === '=') zoom(0.9); else if (e.key === '-') zoom(1.1); };
+    const key = e => { cancelAnimationFrame(anim.current); const m = {ArrowLeft: [-30, 0], ArrowRight: [30, 0], ArrowUp: [0, -30], ArrowDown: [0, 30]}[e.key]; if (m) { e.preventDefault(); look(...m); } else if (e.key === '+' || e.key === '=') zoom(0.9); else if (e.key === '-') zoom(1.1); };
     el.addEventListener('pointerdown', down); el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('wheel', wheel, {passive: false}); el.addEventListener('keydown', key);
     return () => { el.removeEventListener('pointerdown', down); el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); el.removeEventListener('wheel', wheel); el.removeEventListener('keydown', key); };
   }, []);
 
   const [w, h] = size;
+  const changeZoom = factor => { cancelAnimationFrame(anim.current); view.current.fov = clamp(view.current.fov * factor, minF.current, 118); redraw(); };
+  const reset = () => { cancelAnimationFrame(anim.current); view.current = {...initial, fov: 118}; redraw(); };
   return <div ref={host} className={'pano ' + (className || '')}>
-    <canvas ref={canvas} tabIndex={0} aria-label="Vista 360°: arraste para olhar em redor"/>
+    <canvas ref={canvas} tabIndex={0} aria-label="Vista 360°: arraste para olhar em redor" data-panorama-width={source?.width || source?.naturalWidth || 0}/>
+    {renderError && <div className="pano-error" role="alert">{renderError}</div>}
+    <div className={'pano-controls' + (insetPanel ? ' panel-open' : '')} role="group" aria-label="Controlos da vista">
+      <button onClick={reset} aria-label="Voltar à vista geral">Vista geral</button>
+      <span className="control-divider"/>
+      <button onClick={() => changeZoom(1.12)} disabled={view.current.fov >= 117.9} aria-label="Afastar">−</button>
+      <button onClick={() => changeZoom(1 / 1.12)} disabled={view.current.fov <= minFov + .1} aria-label="Aproximar">+</button>
+    </div>
     <div className="hotspots">{hotspots.map(s => { const p = project(view.current, w, h, s.yaw, s.pitch); return p && <button key={s.target} className="hotspot" style={{left: p.x, top: p.y}} onClick={() => onHotspot?.(s.target)} aria-label={labelFor?.(s.target) || 'Ir'}><i/><span>{labelFor?.(s.target)}</span></button>; })}</div>
     <div className="hotspots">{points.map(s => { const p = project(view.current, w, h, s.yaw, s.pitch); return p && <button key={s.key} className={'matpoint' + (s.active ? ' on' : '')} style={{left: p.x, top: p.y}} onClick={() => onPoint?.(s.key)} aria-label={s.label}><i style={{background: s.color || undefined}}/><span>{s.label}</span></button>; })}</div>
     {children}

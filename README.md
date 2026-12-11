@@ -68,3 +68,13 @@ Os panoramas WebP são preservados na resolução original. Os detalhes aprovado
 - `components/Casa3D.jsx`: visualizador three.js com corte por piso (`cutY`) e foco de câmara. `/3d?cut=262&cam=x,y,z&look=x,y,z` serve para afinar vistas.
 - `lib/views.js`: pisos e câmara por divisão. Só a sala e a cozinha têm câmara própria; as restantes abrem no piso respetivo.
 - Ainda por fazer: aplicar à malha o material escolhido (mapa material do modelo → componente do catálogo, por divisão) e afinar as câmaras das restantes divisões.
+
+### Qualidade da cozinha
+
+A cozinha abre numa vista ampla (118°), com o catálogo fechado. Os círculos abrem cada material, incluindo os puxadores; «Vista geral» repõe a orientação e o afastamento inicial. Os acabamentos só mudam ao clicar. «Registar» mantém o funcionamento existente de guardar a escolha para a divisão.
+
+O visualizador usa as imagens de 5760 × 2880 existentes no repositório, com composição a 4096 × 2048 em dispositivos tácteis ou com menos memória e adaptação ao limite da GPU. As camadas fotográficas funcionam sem `Canvas.filter`. A pré-visualização pequena só é usada na entrada; as trocas seguintes conservam a imagem atual até o novo acabamento estar pronto. O carregamento deixou de antecipar panoramas vizinhos. As imagens descodificadas e máscaras têm caches limitadas e as composições são sequenciais/canceláveis.
+
+Verificação: `npm test` cobre limites de memória, dispositivos 4K, máscaras de puxadores, composição sem `Canvas.filter`, mudanças canceladas e recuperação de um acabamento em falta. `npm run build` verifica a compilação de produção.
+
+Limite visual: as imagens HD existentes foram ampliadas a partir de panoramas menores; estas alterações aproveitam os ficheiros disponíveis, mas não recriam pormenor fotográfico que não existe nos originais. A atualização de renders/máscaras continua a ser feita pelos scripts de preparação de imagens.
