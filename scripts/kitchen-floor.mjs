@@ -19,7 +19,7 @@ execFileSync(process.execPath, ['scripts/texture-render.mjs', 'cozinha', 'sala/f
     MASKHD: 'public/pano/details/cozinha-floor-mask-v5.png',
     // Lighting comes from the same restored photograph as the furniture,
     // including the contact shadows outside the new leg silhouettes.
-    BASEHD: panorama,
+    BASEHD: panorama, TEXTURES: JSON.stringify({'floor-lagos': 'floor-lagos-lavado'}),
     SUFFIX: '-natural-v5', ANGLE: '65', SIG: '3', FLOOR_ALBEDO: '0.36',
     FLOOR_LIGHT: '1.07,1,0.92', FLOOR_CONTACT: '1', QUALITY: '94', LAYER: '1'},
 });

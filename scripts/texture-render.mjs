@@ -28,7 +28,6 @@ const dir = (x, y, W, Hh) => { const yaw = ((x + 0.5) / W - 0.5) * 2 * Math.PI, 
 
 // ---- textura com pirâmide de mip (para não cintilar ao longe)
 async function loadTex(id) {
-  id = JSON.parse(process.env.TEXTURES || '{}')[id] || id;
   const meta = JSON.parse(readFileSync(`public/textures/${id}.json`, 'utf8'));
   let img = sharp(`public/textures/${id}.jpg`).removeAlpha(), {width: w0, height: h0} = await img.metadata();
   const levels = [];
@@ -266,6 +265,8 @@ async function render(T, W, srcPano, out) {
   const paintK = Lref / 0.85;
   const o = Buffer.from(base), ca = Math.cos(angle), sa = Math.sin(angle), dA = 2 * Math.PI / W;
   const tw = T.meta.w, th = T.meta.h, TW = T.levels[0].w;
+  // Match a texture scan to the room exposure before converting back to sRGB.
+  const exposure = 2 ** (T.meta.exposureEV ?? 0);
   for (let y = 0; y < Hh; y++) for (let x = 0; x < W; x++) {
     const p = y * W + x, a = M[p] / 255; if (!a || keep[p]) continue;
     const d = dir(x, y, W, Hh); let c;
@@ -295,7 +296,7 @@ async function render(T, W, srcPano, out) {
       // puxador, fechadura e juntas escuras da porta da foto ficam (são mais escuros que a folha à volta)
       c = sample(T, u, v, 1, false);
     }
-    const sh = lin[Lp[p]] / Lref;
+    const sh = lin[Lp[p]] * exposure / Lref;
     for (let k = 0; k < 3; k++) {
       let v = c[k] * sh;
       if (RGBp) v *= (lin[RGBp[p * 3 + k]] / (lin[Lp[p]] || 1e-4)) * paintK;   // cor da luz da foto (quente) e brilho: as paredes da foto são brancas (~0,85)
@@ -311,9 +312,11 @@ async function render(T, W, srcPano, out) {
 
 const IAV = existsSync('data/ia-variants.json') ? JSON.parse(readFileSync('data/ia-variants.json', 'utf8')) : {};
 const entry = ((IAV[scene] ??= {})[key] = {part, ...(process.env.OWNER ? {owner: process.env.OWNER} : {}), mask: outMaskName, images: {}});
+const textureOverrides = JSON.parse(process.env.TEXTURES || '{}');
 for (const id of products) {
-  const T = await loadTex(id);
-  const name = `${file}--${id}${suffix}.webp`;
+  const textureId = textureOverrides[id] || id;
+  const T = await loadTex(textureId);
+  const name = `${file}--${textureId}${suffix}.webp`;
   await render(T, 5760, process.env.BASEHD || `public/pano/hd/${scene}.webp`, `public/pano/hd/ia/${scene}/${name}`);
   // Both tiers share exactly the same geometry, lighting and mask boundaries.
   await sharp(`public/pano/hd/ia/${scene}/${name}`).resize(MW, MH).webp({quality: 88, effort: 5}).toFile(`public/pano/ia/${scene}/${name}`);
