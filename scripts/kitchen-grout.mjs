@@ -1,5 +1,4 @@
-// Widen the existing grout in each original kitchen photograph, retaining its
-// perspective, colours and interruptions behind the objects on the counter.
+// Rebuild the kitchen wall layouts from the original kitchen photographs.
 import sharp from 'sharp';
 import {readFileSync, writeFileSync} from 'node:fs';
 
@@ -7,20 +6,6 @@ const crop = {left:2500, top:1320, width:1050, height:370};
 const panoramaWidth = 5760;
 const extraRadius = .85; // pixels on each side at native panorama resolution
 const profiles = {
-  'urban-bege-30': {
-    sign: 1,
-    rows: [
-      [[59,100],[150,100],[300,98],[500,96],[730,95],[961,96],[991,92]],
-      [[59,134],[150,130],[300,131],[500,133],[700,135],[961,135],[991,142]],
-      [[59,168],[150,162],[240,164],[310,165],[510,171],[704,174],[962,175],[991,190]],
-      [[59,202],[150,194],[240,197],[310,200],[510,208],[705,214],[962,215],[991,238]],
-      [[59,235],[150,226],[242,230],[315,234],[450,241],[515,245],[705,252],[962,255],[991,286]]
-    ],
-    columns: [[303,77,304,264],[498,72,499,275],[727,70,727,286]],
-    // Each gap is a visible object, or an interruption already in the photo.
-    gaps: [[],[],[[93,200],[371,399],[753,824]],[[89,214],[261,285],[337,434],[752,810],[845,884],[897,926]],
-      [[98,173],[252,293],[334,433],[752,837],[845,936]]]
-  },
   'urban-branco-30': {
     sign: -1,
     rows: [[[59,169],[161,162],[311,164],[506,169],[630,172],[731,174],[962,176],[991,196]]],
@@ -37,6 +22,77 @@ const profiles = {
     gaps: [[],[[94,222],[251,279],[336,433],[752,809],[853,880],[900,928]]]
   }
 };
+
+// The four vertical bays in the beige source are each about as wide on the
+// wall plane as the whole opening is high. A single course gives square
+// faces, with the original vertical joints and perspective on both returns.
+const beigeRows = [
+  [[59,100],[150,100],[300,98],[500,96],[730,95],[961,96],[991,92]],
+      [[59,134],[150,130],[300,131],[500,133],[700,135],[961,135],[991,142]],
+      [[59,168],[150,162],[240,164],[310,165],[510,171],[704,174],[962,175],[991,190]],
+      [[59,202],[150,194],[240,197],[310,200],[510,208],[705,214],[962,215],[991,238]],
+      [[59,235],[150,226],[242,230],[315,234],[450,241],[515,245],[705,252],[962,255],[991,286]]
+];
+const beigeOcclusions = [
+  [], [],
+  [[372,398],[754,823]],
+  [[264,280],[337,429],[754,807],[846,884],[907,919]],
+  [[118,172],[256,291],[336,429],[770,830],[847,881],[891,930]]
+];
+
+function squareBeige(photo) {
+  const {width} = crop;
+  const result = Buffer.from(photo);
+  const index = (x,y) => (y*width+x)*3;
+  // Leaves cross several of the old rows. Detect their yellow-green pixels
+  // locally and keep a small antialiasing margin around the silhouette.
+  function leaf(x,y) {
+    if (x<88 || x>218 || y<149 || y>231) return false;
+    for (let dy=-1; dy<=1; dy++) for (let dx=-1; dx<=1; dx++) {
+      const i=index(x+dx,y+dy);
+      if (2*photo[i+1]-photo[i]-photo[i+2]>1) return true;
+    }
+    return false;
+  }
+  for (const [row, points] of beigeRows.entries()) {
+    for (let segment=1; segment<points.length; segment++) {
+      const [x0,y0]=points[segment-1], [x1,y1]=points[segment];
+      for (let x=x0; x<x1; x++) {
+        if (beigeOcclusions[row].some(([lo,hi])=>x>=lo && x<=hi)) continue;
+        const guide=y0+(y1-y0)*(x-x0)/(x1-x0);
+        const outer=4.5;
+        for (let y=Math.ceil(guide-outer); y<=guide+outer; y++) {
+          if (leaf(x,y)) continue;
+          // Adjacent strips of the same tile supply real grain. Copy in the
+          // column direction so vertical joints survive every crossing.
+          const distance=y-guide;
+          const weight=Math.min(1,Math.max(0,outer-Math.abs(distance)));
+          const above=y-7, below=y+7;
+          // Do not clone the shoulder of the board, the spoon, or a leaf
+          // into the wall when it is only a few pixels from the joint.
+          const nearProp = (x>85 && x<220 && y>145) || (x>249 && x<291 && y>170) ||
+            (x>331 && x<435 && y>140) || (x>844 && x<937 && y>180);
+          const matchesBackground = (n) => {
+            if (leaf(x,n)) return false;
+            if (!nearProp) return true;
+            const i=index(x,y), j=index(x,n);
+            const ref=photo[i]-photo[i+2], candidate=photo[j]-photo[j+2];
+            return Math.abs(ref-candidate)<16 && Math.abs(photo[i+1]-photo[j+1])<38;
+          };
+          const useAbove=matchesBackground(above), useBelow=matchesBackground(below);
+          if (!useAbove && !useBelow) continue;
+          const blend=useAbove && useBelow ? .5+distance/14 : Number(useBelow);
+          const j=index(x,y), a=index(x,above), b=index(x,below);
+          for (let k=0;k<3;k++) {
+            const texture=photo[a+k]*(1-blend)+photo[b+k]*blend;
+            result[j+k]=Math.round(photo[j+k]*(1-weight)+texture*weight);
+          }
+        }
+      }
+    }
+  }
+  return result;
+}
 
 function widen(photo, profile) {
   const {width} = crop;
@@ -95,12 +151,13 @@ function widen(photo, profile) {
 const manifest = 'data/ia-variants.json';
 const variants = JSON.parse(readFileSync(manifest,'utf8'));
 const wall = variants.cozinha['wall-tile'];
-for(const [id,profile] of Object.entries(profiles)) {
+for(const id of ['urban-bege-30', ...Object.keys(profiles)]) {
+  const square = id === 'urban-bege-30';
   const name = 'wall-tile--' + id;
-  const url = '/pano/ia/cozinha/'+name+'-juntas.webp';
+  const url = '/pano/ia/cozinha/'+name+(square ? '-quadrados.webp' : '-juntas.webp');
   const hd = 'public/pano/hd/ia/cozinha/'+name+'.webp';
   const original = await sharp(hd).extract(crop).removeAlpha().raw().toBuffer();
-  const updated = widen(original,profile);
+  const updated = square ? squareBeige(original) : widen(original,profiles[id]);
   // Outside the original mask the browser displays the room photograph. A
   // flat lossless surround keeps the overlay small without altering the wall.
   const raw = {width:crop.width, height:crop.height, channels:3};
@@ -121,15 +178,23 @@ for(const [id,profile] of Object.entries(profiles)) {
   const left = Math.floor(crop.left*scale), top = Math.floor(crop.top*scale);
   const rect = {left,top,width:Math.ceil((crop.left+crop.width)*scale)-left,
     height:Math.ceil((crop.top+crop.height)*scale)-top};
-  const delta = Buffer.alloc(updated.length);
-  for(let i=0;i<delta.length;i++) delta[i]=Math.max(0,Math.min(255,128+updated[i]-original[i]));
-  const fullDelta = await sharp(delta,{raw}).extend({left:crop.left,top:crop.top,
-    right:hdSize.width-crop.left-crop.width,bottom:hdSize.height-crop.top-crop.height,
-    background:'#808080'}).raw().toBuffer();
-  const smallDelta = await sharp(fullDelta,{raw:{width:hdSize.width,height:hdSize.height,channels:3}})
-    .resize(size.width,size.height,{kernel:'linear'}).extract(rect).raw().toBuffer();
-  const mobile = await sharp(sd).extract(rect).removeAlpha().raw().toBuffer();
-  for(let i=0;i<mobile.length;i++) mobile[i]=Math.max(0,Math.min(255,mobile[i]+smallDelta[i]-128));
+  let mobile;
+  if (square) {
+    // Downsampling the completed square layout avoids ghosts of the old
+    // horizontal joints produced by the independent mobile JPEG/WebP source.
+    mobile = await sharp('public'+url.replace('/pano/','/pano/hd/'))
+      .resize(size.width,size.height).extract(rect).removeAlpha().raw().toBuffer();
+  } else {
+    const delta = Buffer.alloc(updated.length);
+    for(let i=0;i<delta.length;i++) delta[i]=Math.max(0,Math.min(255,128+updated[i]-original[i]));
+    const fullDelta = await sharp(delta,{raw}).extend({left:crop.left,top:crop.top,
+      right:hdSize.width-crop.left-crop.width,bottom:hdSize.height-crop.top-crop.height,
+      background:'#808080'}).raw().toBuffer();
+    const smallDelta = await sharp(fullDelta,{raw:{width:hdSize.width,height:hdSize.height,channels:3}})
+      .resize(size.width,size.height,{kernel:'linear'}).extract(rect).raw().toBuffer();
+    mobile = await sharp(sd).extract(rect).removeAlpha().raw().toBuffer();
+    for(let i=0;i<mobile.length;i++) mobile[i]=Math.max(0,Math.min(255,mobile[i]+smallDelta[i]-128));
+  }
   await savePatch(mobile,rect,size,'public'+url);
   wall.images[id]=url;
 }
