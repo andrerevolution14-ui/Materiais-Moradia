@@ -57,7 +57,7 @@ for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     o[i + k] = o[i + k] * (1 - r.w) + Math.min(255, v * gain[k]) * r.w;
   }
 }
-await sharp(o, {raw: {width: W, height: H, channels: 3}}).webp({quality: 88, effort: 5}).toFile(out);
+await sharp(o, {raw: {width: W, height: H, channels: 3}}).webp({quality: c.quality ?? 88, effort: 5}).toFile(out);
 console.log(out);
 
 if (c.mask) {

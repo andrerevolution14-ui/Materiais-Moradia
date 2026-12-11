@@ -28,6 +28,7 @@ const dir = (x, y, W, Hh) => { const yaw = ((x + 0.5) / W - 0.5) * 2 * Math.PI, 
 
 // ---- textura com pirâmide de mip (para não cintilar ao longe)
 async function loadTex(id) {
+  id = JSON.parse(process.env.TEXTURES || '{}')[id] || id;
   const meta = JSON.parse(readFileSync(`public/textures/${id}.json`, 'utf8'));
   let img = sharp(`public/textures/${id}.jpg`).removeAlpha(), {width: w0, height: h0} = await img.metadata();
   const levels = [];

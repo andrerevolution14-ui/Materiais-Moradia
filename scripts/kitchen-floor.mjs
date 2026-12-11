@@ -10,11 +10,12 @@ execFileSync(process.execPath, ['scripts/texture-render.mjs', 'cozinha', 'sala/f
   'junia-nat340', 'floor-lagos', 'floor-okera'], {
   stdio: 'inherit',
   env: {...process.env, MASK: 'ia--sala--floor-dry',
-    MASKHD: 'public/pano/masks/cozinha/ia--sala--floor-dry-detail-v3.png',
+    MASKHD: 'public/pano/masks/cozinha/ia--sala--floor-dry-detail-v4.png',
     // Lighting comes from the same restored photograph as the furniture,
     // including the contact shadows outside the new leg silhouettes.
     BASEHD: 'work/cozinha-natural/detail-projected.webp',
-    SUFFIX: '-natural-v3', ANGLE: '65', SIG: '3', FLOOR_ALBEDO: '0.36',
+    SUFFIX: '-natural-v4', ANGLE: '65', SIG: '3', FLOOR_ALBEDO: '0.36',
+    TEXTURES: JSON.stringify({'floor-lagos':'floor-lagos-ref-v4'}),
     FLOOR_LIGHT: '1.12,1,0.82', FLOOR_CONTACT: '1', QUALITY: '94', LAYER: '1'},
 });
 
