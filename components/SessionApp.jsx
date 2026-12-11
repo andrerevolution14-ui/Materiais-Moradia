@@ -83,7 +83,7 @@ export default function SessionApp({slug}) {
     for (const [k, ia] of Object.entries(IAV[sceneId] || {})) {
       const part = ia.part || k.split('/').pop().split('~')[0], rid = ia.owner || (k.includes('/') ? k.split('/')[0] : scene.room);
       const sel = effective(rid, part), img = sel ? ia.images[baseId(sel)] : ia.none;
-      if (img) vl.push({mask: maskUrl(sceneId, ia.mask), variant: img});
+      if (img) vl.push({mask: maskUrl(sceneId, ia.masks?.[baseId(sel)] || ia.mask), variant: img});
     }
     return vl;
   }, [data, focus, colors, sceneId, products, pending]);
@@ -133,7 +133,7 @@ export default function SessionApp({slug}) {
     const Vs = VARIANTS[id];
     const entries = Object.entries(IAV[id] || {}).filter(([k, ia]) => (ia.part || k.split('/').pop().split('~')[0]) === part && (ia.owner || (k.includes('/') ? k.split('/')[0] : sceneById[id].room)) === rid);
     const ia = entries.find(([, ia]) => ia.images[product])?.[1] || entries[0]?.[1];
-    if (ia) return maskUrl(id, ia.mask);
+    if (ia) return maskUrl(id, ia.masks?.[baseId(product)] || ia.mask);
     if (Vs && sceneById[id].room === rid && Vs.parts[part]) { const n = Vs.parts[part].renders[product]; return maskUrl(id, n ? `${part}@${n}` : part); }
     const keys = MASKS[id] || [];
     if (sceneById[id].room === rid && keys.includes(part)) return maskUrl(id, part);

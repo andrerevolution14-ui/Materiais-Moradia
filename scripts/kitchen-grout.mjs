@@ -1,6 +1,7 @@
 // Rebuild the kitchen wall layouts from the original kitchen photographs.
 import sharp from 'sharp';
 import {readFileSync, writeFileSync} from 'node:fs';
+import {finishReveal} from './kitchen-tile-reveal.mjs';
 
 const crop = {left:2500, top:1320, width:1050, height:370};
 const panoramaWidth = 5760;
@@ -210,7 +211,7 @@ const wall = variants.cozinha['wall-tile'];
 for(const id of ['urban-bege-30', ...Object.keys(profiles)]) {
   const square = id === 'urban-bege-30';
   const name = 'wall-tile--' + id;
-  const url = '/pano/ia/cozinha/'+name+(square ? '-quadrados-areia.webp' : '-juntas.webp');
+  const url = '/pano/ia/cozinha/'+name+(square ? '-areia-remate.webp' : '-juntas.webp');
   const hd = 'public/pano/hd/ia/cozinha/'+name+'.webp';
   const original = await sharp(hd).extract(crop).removeAlpha().raw().toBuffer();
   const updated = square ? await applySandFinish(squareBeige(original)) : widen(original,profiles[id]);
@@ -224,6 +225,11 @@ for(const id of ['urban-bege-30', ...Object.keys(profiles)]) {
       .webp({lossless:true,effort:5}).toFile(path);
   }
   const hdSize = await sharp(hd).metadata();
+  if (square) {
+    const mask = 'ia--wall-tile-areia-remate';
+    await finishReveal(updated,crop,hdSize,'public/pano/masks/cozinha/'+mask+'.png');
+    wall.masks = {...wall.masks,[id]:mask};
+  }
   await savePatch(updated,crop,hdSize,'public'+url.replace('/pano/','/pano/hd/'));
 
   // Apply the signed colour difference to the original mobile image. Resize
