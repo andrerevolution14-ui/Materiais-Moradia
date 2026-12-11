@@ -2,10 +2,12 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import dynamic from 'next/dynamic';
 import Pano from './Pano';
-import {SCENES, sceneById, FLOOR_ORDER, panoUrl, thumbUrl, maskUrl} from '../lib/scenes';
+import {SCENES, SHOWN, isShown, sceneById, FLOOR_ORDER, panoUrl, thumbUrl, maskUrl} from '../lib/scenes';
 import MASKS from '../data/masks.json';
 import VARIANTS from '../data/variants.json';
-import {compose, loadImage} from '../lib/panoCompose';
+import ELEMENTS from '../data/elements.json';
+import IAV from '../data/ia-variants.json';
+import {compose, composeHD, hdSupported, hdUrl, loadImage, maskFocus, maskPoint} from '../lib/panoCompose';
 import {productColor} from '../lib/colors';
 const Casa3D = dynamic(() => import('./Casa3D'), {ssr: false});
 
@@ -17,10 +19,12 @@ const label = id => { const s = sceneById[id]; return s ? `${s.title}${s.detail 
    As escolhas são por divisão e ficam guardadas na sessão: ao mudar de vista, tudo o que foi escolhido mantém-se aplicado. */
 export default function SessionApp({slug}) {
   const [data, setData] = useState(null), [error, setError] = useState('');
-  const [sceneId, setSceneId] = useState(() => (typeof location !== 'undefined' && sceneById[location.hash.slice(1)]) ? location.hash.slice(1) : 'sala');
+  const [sceneId, setSceneId] = useState(() => (typeof location !== 'undefined' && isShown(location.hash.slice(1))) ? location.hash.slice(1) : SHOWN[0].id);
   const [panel, setPanel] = useState(() => typeof innerWidth !== 'undefined' && innerWidth < 760 ? null : 'materiais'), [focus, setFocus] = useState(null), [open, setOpen] = useState(null), [colors, setColors] = useState({});
   const [frame, setFrame] = useState({canvas: null, v: 0}), [busy, setBusy] = useState(true), [msg, setMsg] = useState('');
-  const canvasRef = useRef(null);
+  const [aim, setAim] = useState(null), [locked, setLocked] = useState(false);
+  const canvasRef = useRef(null), hdRef = useRef(null), hdScene = useRef(null), [hd, setHd] = useState(false), [sharpOn, setSharpOn] = useState(null);
+  useEffect(() => setHd(hdSupported()), []);
 
   const load = useCallback(async () => {
     const r = await fetch(`/api/s/${slug}`, {cache: 'no-store'}); const j = await r.json();
@@ -29,54 +33,145 @@ export default function SessionApp({slug}) {
   }, [slug]);
   useEffect(() => { load().catch(() => setError('Não foi possível carregar a sessão.')); }, [load]);
   useEffect(() => { if (location.hash.slice(1) !== sceneId) history.replaceState(null, '', '#' + sceneId); }, [sceneId]);
-  useEffect(() => { const on = () => { const h = location.hash.slice(1); if (sceneById[h]) { setSceneId(h); setFocus(null); } }; addEventListener('hashchange', on); return () => removeEventListener('hashchange', on); }, []);
+  useEffect(() => { const on = () => { const h = location.hash.slice(1); if (isShown(h)) { setSceneId(h); setFocus(null); setAim(null); setLocked(false); } }; addEventListener('hashchange', on); return () => removeEventListener('hashchange', on); }, []);
 
   const scene = sceneById[sceneId], room = data?.rooms.find(r => r.id === scene.room);
   const products = useMemo(() => { const m = new Map(); data?.rooms.forEach(r => r.groups.forEach(g => g.products.forEach(p => m.set(p.id, p)))); return m; }, [data]);
+  const roomOf = id => data?.rooms.find(r => r.id === id);
+
+  /* Escolhas por elemento. Cada elemento pertence a uma divisão (a porta entre o corredor e a suíte é da suíte; ver
+     scripts/door-elements.mjs e data/elements.json). Escolher só pré-visualiza nesta vista; "Registar" grava a escolha
+     na divisão dona e, a partir daí, o elemento aparece assim em todas as vistas onde se vê. */
+  const [pending, setPending] = useState({}), [registering, setRegistering] = useState(null);   // pending: {"<divisão>/<componente>": {id, scene}}
+  const pkey = (rid, part) => `${rid}/${part}`;
+  const saved = (rid, part) => roomOf(rid)?.selection?.[part] || null;
+  const shownSel = (rid, part) => { const p = pending[pkey(rid, part)]; return p && p.scene === sceneId ? p.id : saved(rid, part); };
+  const effective = (rid, part) => focus && focus.rid === rid && focus.part === part ? focus.id : shownSel(rid, part);   // focus: pré-visualização ao passar o rato
+  const ELS = ELEMENTS[sceneId] || [], elParts = new Set(ELS.map(e => e.part));
 
   /* Cor de cada produto escolhido (ou em pré-visualização). */
   useEffect(() => {
     if (!data) return; let live = true;
-    const need = new Set(); data.rooms.forEach(r => Object.values(r.selection).forEach(id => id && !customHex(id) && need.add(id))); if (focus) need.add(focus);
+    const need = new Set(); data.rooms.forEach(r => Object.values(r.selection).forEach(id => id && !customHex(id) && need.add(id)));
+    Object.values(pending).forEach(p => p.id && !customHex(p.id) && need.add(p.id)); if (focus) need.add(focus.id);
     need.forEach(id => { if (colors[id] === undefined && products.get(id)) productColor(products.get(id)).then(hex => { if (live) setColors(c => c[id] !== undefined ? c : {...c, [id]: hex || null}); }); });
     return () => { live = false; };
-  }, [data, focus, products]);
+  }, [data, focus, products, pending]);
 
-  /* Composição da vista atual com as escolhas da divisão (e a pré-visualização ao passar o rato). */
-  /* Vistas com renders fotorrealistas (data/variants.json): só os componentes e as opções renderizados; cada escolha vem do render que a contém. */
+  /* Composição da vista: renders fotorrealistas onde existem (data/variants.json), cor sobre máscara no resto.
+     Elementos com dono (portas) usam a escolha da divisão dona; os restantes componentes, a da divisão da vista
+     (ou a de outra divisão nas máscaras "divisão/componente", ex.: o chão da sala visto da cozinha). */
   const V = VARIANTS[sceneId];
   const layers = useMemo(() => {
     if (!data) return [];
-    if (V) {
-      const r = data.rooms.find(x => x.id === scene.room); if (!r) return [];
-      return Object.entries(V.parts).map(([part, spec]) => {
-        let id = baseId(r.selection[part]); if (focus && products.get(focus)?.part === part) id = focus;
-        const n = spec.renders[id]; return n ? {mask: maskUrl(sceneId, `${part}@${n}`), variant: V.images[n - 1]} : null;
-      }).filter(Boolean);
+    const vl = [], tl = [];
+    const tint = (mask, id) => { const hex = id && (customHex(id) || colors[id]); if (hex) tl.push({mask, hex}); };
+    if (V) for (const [part, spec] of Object.entries(V.parts)) {
+      if (elParts.has(part)) continue;
+      const n = spec.renders[baseId(effective(scene.room, part))]; if (n) vl.push({mask: maskUrl(sceneId, `${part}@${n}`), variant: V.images[n - 1]});
     }
-    return (MASKS[sceneId] || []).map(k => {
-      const [rid, part] = k.includes('/') ? k.split('/') : [scene.room, k], r = data.rooms.find(x => x.id === rid); if (!r) return null;
-      let id = r.selection[part]; if (rid === scene.room && focus && products.get(focus)?.part === part) id = focus;
-      if (!id) return null;
-      const hex = customHex(id) || colors[id]; return hex ? {mask: maskUrl(sceneId, k.replace('/', '--')), hex} : null;
-    }).filter(Boolean);
-  }, [data, focus, colors, sceneId, products]);
+    for (const e of ELS) {
+      const id = effective(e.owner, e.part); if (!id) continue;
+      const spec = V?.parts[e.part];
+      if (spec) { const n = spec.renders[baseId(id)]; if (n && e.renders[n]) vl.push({mask: maskUrl(sceneId, e.renders[n]), variant: V.images[n - 1]}); }
+    }
+    // materiais com imagem própria nesta vista: fotos refeitas por IA (scripts/ia-variant.mjs) e texturas renderizadas
+    // (scripts/texture-render.mjs). Chave: componente, "divisão/componente" ou porta "componente~k" (com a divisão dona).
+    // Nada é pintado por cima: um material sem imagem nesta vista deixa a foto como está.
+    // "none": imagem usada só quando nada está escolhido (ex.: repõe a torneira original, apagada da foto base).
+    for (const [k, ia] of Object.entries(IAV[sceneId] || {})) {
+      const part = ia.part || k.split('/').pop().split('~')[0], rid = ia.owner || (k.includes('/') ? k.split('/')[0] : scene.room);
+      const sel = effective(rid, part), img = sel ? ia.images[baseId(sel)] : ia.none;
+      if (img) vl.push({mask: maskUrl(sceneId, ia.mask), variant: img});
+    }
+    return vl;
+  }, [data, focus, colors, sceneId, products, pending]);
   const key = sceneId + JSON.stringify(layers);
+  /* Primeiro a versão pequena (rápida), depois a HD por cima. Quando a HD desta vista já está no ecrã, recompõe só a HD,
+     para não voltar a mostrar a versão desfocada a cada escolha. */
   useEffect(() => {
-    let live = true; setBusy(true);
-    canvasRef.current ||= document.createElement('canvas');
-    compose(panoUrl(sceneId), layers, canvasRef.current).then(c => { if (live && c) { setFrame(f => ({canvas: c, v: f.v + 1})); setBusy(false); } });
-    SCENES.find(s => s.id === sceneId)?.hotspots.forEach(h => loadImage(panoUrl(h.target)));  // pré-carregar vistas vizinhas
+    let live = true;
+    canvasRef.current ||= document.createElement('canvas'); hdRef.current ||= document.createElement('canvas');
+    const show = c => { if (live && c) { setFrame(f => ({canvas: c, v: f.v + 1})); setBusy(false); return true; } };
+    const sharp = () => hd ? composeHD(panoUrl(sceneId), layers, hdRef.current, () => live).then(c => { if (show(c)) { hdScene.current = sceneId; setSharpOn(sceneId); } }).catch(() => {}) : null;
+    if (hd && hdScene.current === sceneId) sharp();
+    else { hdScene.current = null; setSharpOn(null); setBusy(true); compose(panoUrl(sceneId), layers, canvasRef.current, () => live).then(c => { show(c); if (live) sharp(); }); }
+    SCENES.find(s => s.id === sceneId)?.hotspots.forEach(h => isShown(h.target) && loadImage(panoUrl(h.target)));  // pré-carregar vistas vizinhas
     return () => { live = false; };
-  }, [key]);
+  }, [key, hd]);
 
-  async function choose(part, product, force) {
-    const cur = room.selection[part];
-    const next = !force && baseId(cur) === product ? null : (!force && product === 'paint-custom' ? 'paint-custom#d9d2c5' : product), before = data;
-    setData(d => ({...d, rooms: d.rooms.map(r => r.id === room.id ? {...r, selection: {...r.selection, [part]: next}} : r)}));
-    const res = await fetch(`/api/s/${slug}/selection`, {method: 'PUT', headers: {'content-type': 'application/json'}, body: JSON.stringify({room: room.id, part, product: next})});
-    if (!res.ok) { setData(before); setMsg((await res.json()).error || 'Não foi possível guardar.'); } else setMsg('');
+  /* Ao escolher um material, a câmara vira-se para o elemento. Se não aparecer nesta vista, muda para uma vista onde apareça. */
+  function maskFor(id, rid, part, product) {
+    const els = ELEMENTS[id] || [], el = els.find(e => e.owner === rid && e.part === part);
+    if (el) { const n = VARIANTS[id]?.parts[part]?.renders[product]; return maskUrl(id, n && el.renders[n] ? el.renders[n] : `${part}~${el.k}`); }
+    if (els.some(e => e.part === part)) return null;
+    const Vs = VARIANTS[id];
+    const ia = IAV[id]?.[part]; if (ia && sceneById[id].room === rid) return maskUrl(id, ia.mask);
+    if (Vs && sceneById[id].room === rid && Vs.parts[part]) { const n = Vs.parts[part].renders[product]; return maskUrl(id, n ? `${part}@${n}` : part); }
+    const keys = MASKS[id] || [];
+    if (sceneById[id].room === rid && keys.includes(part)) return maskUrl(id, part);
+    if (keys.includes(`${rid}/${part}`)) return maskUrl(id, `${rid}--${part}`);
+    return null;
   }
+  async function aimAt(rid, part, product) {
+    const order = [sceneId, ...SHOWN.filter(s => s.id !== sceneId && s.room === rid).map(s => s.id), ...SHOWN.filter(s => s.room !== rid && (ELEMENTS[s.id] || []).some(e => e.owner === rid)).map(s => s.id)];
+    for (const id of order) {
+      const url = maskFor(id, rid, part, product); if (!url) continue;
+      const f = await maskFocus(url); if (!f) continue;
+      const d = document.querySelector('.drawer')?.getBoundingClientRect(), side = d && d.width < innerWidth * 0.7;
+      const inset = d ? (side ? {right: innerWidth - d.left} : {bottom: innerHeight - d.top}) : {};
+      if (id !== sceneId) setSceneId(id);
+      setAim({...f, inset, scene: id, rid, part, at: Date.now()});
+      return;
+    }
+  }
+
+  function choose(rid, part, product, force) {
+    const cur = shownSel(rid, part);
+    const next = !force && baseId(cur) === product ? null : (!force && product === 'paint-custom' ? 'paint-custom#d9d2c5' : product);
+    setPending(p => ({...p, [pkey(rid, part)]: {id: next, scene: sceneId}})); setMsg('');
+    if (!force) aimAt(rid, part, baseId(next) || baseId(cur));
+  }
+  async function register(rid, part) {
+    const k = pkey(rid, part), p = pending[k]; if (!p) return;
+    setRegistering(k); setMsg('');
+    const res = await fetch(`/api/s/${slug}/selection`, {method: 'PUT', headers: {'content-type': 'application/json'}, body: JSON.stringify({room: rid, part, product: p.id})});
+    const j = await res.json().catch(() => ({}));
+    setRegistering(null);
+    if (!res.ok) { setMsg(j.error || 'Não foi possível registar.'); return; }
+    setData(d => ({...d, rooms: d.rooms.map(r => ({...r, selection: j.selections[r.id] || {}}))}));
+    setPending(x => { const y = {...x}; delete y[k]; return y; });
+  }
+
+  /* Grupos de materiais desta vista: componentes da divisão + um por divisão dona de cada elemento visível (ex.: cada
+     porta) + componentes de outra divisão que se veem aqui (ex.: o chão da sala visto da cozinha). Cada grupo sabe a
+     máscara onde aparece nesta vista, para pôr a bolinha em cima do elemento. */
+  const groups = useMemo(() => {
+    if (!data) return [];
+    const out = [], rm = data.rooms.find(r => r.id === scene.room), keys = MASKS[sceneId] || [];
+    if (rm) for (const g of rm.groups) {
+      if (elParts.has(g.part) || (V && !V.parts[g.part] && !IAV[sceneId]?.[g.part])) continue;
+      const ia = IAV[sceneId]?.[g.part];
+      out.push({key: g.part, rid: rm.id, g, label: g.label, mask: ia ? maskUrl(sceneId, ia.mask) : keys.includes(g.part) ? maskUrl(sceneId, g.part) : null});
+    }
+    for (const owner of [...new Set(ELS.map(e => e.owner))]) for (const part of new Set(ELS.filter(e => e.owner === owner).map(e => e.part))) {
+      const r = data.rooms.find(x => x.id === owner), g = r?.groups.find(x => x.part === part), e = ELS.find(x => x.owner === owner && x.part === part);
+      const ia = IAV[sceneId]?.[`${part}~${e.k}`];
+      if (g) out.push({key: `${owner}/${part}`, rid: owner, g, label: `${g.label} · ${r.label}`, mask: maskUrl(sceneId, ia ? ia.mask : `${part}~${e.k}`)});
+    }
+    for (const k of keys) if (k.includes('/') && IAV[sceneId]?.[k]) {
+      const [rid, part] = k.split('/'), r = data.rooms.find(x => x.id === rid), g = r?.groups.find(x => x.part === part);
+      if (g && rid !== scene.room && !out.some(o => o.key === k)) out.push({key: k, rid, g, label: `${g.label} · ${r.label}`, mask: maskUrl(sceneId, IAV[sceneId][k].mask)});
+    }
+    return out;
+  }, [data, sceneId]);
+  const [points, setPoints] = useState([]);
+  useEffect(() => {
+    let live = true;
+    Promise.all(groups.filter(x => x.mask).map(x => maskPoint(x.mask).then(p => p && {key: x.key, label: x.label, ...p}))).then(ps => { if (live) setPoints(ps.filter(Boolean)); });
+    return () => { live = false; };
+  }, [groups]);
+  function openGroup(key) { setPanel('materiais'); setOpen(key); }
 
   if (error) return <Center><h1>Sessão indisponível</h1><p>{error}</p></Center>;
   if (!data) return <Center><div className="spinner"/></Center>;
@@ -84,7 +179,7 @@ export default function SessionApp({slug}) {
   const masked = new Set((MASKS[sceneId] || []).filter(k => !k.includes('/') || k.startsWith(scene.room + '/')).map(k => k.split('/').pop()));
 
   return <div className="experience">
-    <Pano source={frame.canvas} version={frame.v} view={scene.view} hotspots={scene.hotspots} onHotspot={id => { setSceneId(id); setFocus(null); }} labelFor={label} key={sceneId}/>
+    <Pano source={frame.canvas} version={frame.v} view={scene.view} target={aim?.scene === sceneId ? aim : null} minFov={sharpOn === sceneId ? 50 : 80} hotspots={scene.hotspots.filter(h => isShown(h.target))} points={points.map(p => { const x = groups.find(g => g.key === p.key), sel = x && shownSel(x.rid, x.g.part); return {...p, active: open === p.key && panel === 'materiais', color: sel ? customHex(sel) || colors[sel] : null}; })} onPoint={openGroup} onHotspot={id => { setSceneId(id); setFocus(null); setAim(null); setLocked(false); }} labelFor={label} key={sceneId}/>
     {busy && <div className="veil"><div className="spinner"/></div>}
 
     <header className="topbar">
@@ -99,27 +194,34 @@ export default function SessionApp({slug}) {
     {panel === 'materiais' && <aside className="drawer">
       <div className="drawer-head"><div><small>Materiais</small><h2>{room?.title || room?.label || 'Exterior'}</h2></div><button className="x" onClick={() => setPanel(null)} aria-label="Fechar">×</button></div>
       {msg && <p className="err">{msg}</p>}
-      {!room ? <p className="muted">Esta vista não tem materiais para escolher.</p> : <div className="groups">{room.groups.filter(g => !V || V.parts[g.part]).map(g => {
-        const opts = V ? g.products.filter(p => p.id === V.parts[g.part].base || V.parts[g.part].renders[p.id]) : g.products;
-        const sel = room.selection[g.part], chosen = products.get(baseId(sel)), isOpen = open === g.part, shown = masked.has(g.part);
-        return <section key={g.part} className={'group' + (isOpen ? ' open' : '')}>
-          <button className="group-head" onClick={() => setOpen(isOpen ? null : g.part)} aria-expanded={isOpen}>
-            <span className="dot" style={{background: customHex(sel) || colors[sel] || 'transparent'}}/>
-            <span className="gl"><b>{g.label}</b><small>{chosen ? chosen.title : 'Por escolher'}{!shown && !V ? ' · não visível nesta vista' : ''}</small></span><span className="chev">{isOpen ? '−' : '+'}</span>
-          </button>
-          {isOpen && <div className="options">{opts.map(p => <button key={p.id} className="option" aria-pressed={baseId(sel) === p.id}
-              onMouseEnter={() => setFocus(p.id)} onMouseLeave={() => setFocus(null)} onClick={() => choose(g.part, p.id)}>
-              {p.thumb ? <img src={p.thumb} alt="" loading="lazy"/> : <span className="noimg"/>}<span><b>{p.title}</b><small>{p.brand}{p.color ? ` · ${p.color}` : ''}</small></span></button>)}
-            {g.products.some(p => p.id === 'paint-custom') && <label className="picker">Cor à escolha<input type="color" value={customHex(sel) || '#d9d2c5'} onChange={e => choose(g.part, 'paint-custom#' + e.target.value.slice(1), true)}/></label>}
-          </div>}
-        </section>;
-      })}</div>}
+      {(() => {
+        if (!groups.length) return <p className="muted">Esta vista não tem materiais para escolher.</p>;
+        return <div className="groups">{groups.map(({key, rid, g, label}) => {
+          const spec = V?.parts[g.part], opts = spec ? g.products.filter(p => p.id === spec.base || spec.renders[p.id]) : g.products;
+          const sel = shownSel(rid, g.part), sv = saved(rid, g.part), pend = pending[pkey(rid, g.part)], isPending = !!pend && pend.scene === sceneId && pend.id !== sv;
+          const chosen = products.get(baseId(sel)), isOpen = open === key, shown = elParts.has(g.part) || masked.has(g.part) || !!V || rid !== scene.room;
+          return <section key={key} className={'group' + (isOpen ? ' open' : '')}>
+            <button className="group-head" onClick={() => setOpen(isOpen ? null : key)} aria-expanded={isOpen}>
+              <span className="dot" style={{background: customHex(sel) || colors[sel] || 'transparent'}}/>
+              <span className="gl"><b>{label}</b><small>{chosen ? chosen.title : 'Por escolher'}{isPending ? ' · por registar' : ''}{!shown ? ' · não visível nesta vista' : ''}</small></span><span className="chev">{isOpen ? '−' : '+'}</span>
+            </button>
+            {isOpen && <div className="options">{opts.map(p => <button key={p.id} className="option" aria-pressed={baseId(sel) === p.id}
+                onMouseEnter={() => setFocus({rid, part: g.part, id: p.id})} onMouseLeave={() => setFocus(null)} onClick={() => choose(rid, g.part, p.id)}>
+                {p.thumb ? <img src={p.thumb} alt="" loading="lazy"/> : <span className="noimg"/>}<span><b>{p.title}</b><small>{p.brand}{p.color ? ` · ${p.color}` : ''}</small></span></button>)}
+              {g.products.some(p => p.id === 'paint-custom') && <label className="picker">Cor à escolha<input type="color" value={customHex(sel) || '#d9d2c5'} onChange={e => choose(rid, g.part, 'paint-custom#' + e.target.value.slice(1), true)}/></label>}
+              {isPending
+                ? <button className="register" disabled={registering === pkey(rid, g.part)} onClick={() => register(rid, g.part)}>{registering === pkey(rid, g.part) ? 'A registar…' : 'Registar'}<small>{sel ? `${chosen?.title || 'Esta escolha'} em todas as vistas onde aparece` : 'Remover esta escolha'}</small></button>
+                : sv ? <p className="registered">✓ Registado · aparece em todas as vistas onde se vê</p> : null}
+            </div>}
+          </section>;
+        })}</div>;
+      })()}
     </aside>}
 
     {panel === 'vistas' && <aside className="drawer wide">
       <div className="drawer-head"><div><small>A moradia</small><h2>Vistas</h2></div><button className="x" onClick={() => setPanel(null)} aria-label="Fechar">×</button></div>
-      {FLOOR_ORDER.map(f => <section key={f} className="floor"><h3>{f}</h3><div className="thumbs">{SCENES.filter(s => s.floor === f).map(s =>
-        <button key={s.id} aria-pressed={s.id === sceneId} onClick={() => { setSceneId(s.id); setFocus(null); }}><img src={thumbUrl(s.id)} alt="" loading="lazy"/><span>{s.title}<small>{s.detail}</small></span></button>)}</div></section>)}
+      {FLOOR_ORDER.filter(f => SHOWN.some(s => s.floor === f)).map(f => <section key={f} className="floor"><h3>{f}</h3><div className="thumbs">{SHOWN.filter(s => s.floor === f).map(s =>
+        <button key={s.id} aria-pressed={s.id === sceneId} onClick={() => { setSceneId(s.id); setFocus(null); setAim(null); setLocked(false); }}><img src={thumbUrl(s.id)} alt="" loading="lazy"/><span>{s.title}<small>{s.detail}</small></span></button>)}</div></section>)}
     </aside>}
 
     {panel === 'resumo' && <Summary data={data} products={products} onClose={() => setPanel(null)}/>}

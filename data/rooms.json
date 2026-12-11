@@ -310,6 +310,7 @@
         "floor-dry",
         "wall-paint",
         "skirting",
+        "interior-door",
         "window"
       ]
     },

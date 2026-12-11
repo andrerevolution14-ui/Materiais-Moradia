@@ -35,7 +35,7 @@ input:focus,textarea:focus,select:focus{border-bottom-color:var(--ink)}textarea{
 .card img{width:100%;aspect-ratio:1;object-fit:cover;background:var(--soft)}.card span{padding:10px 12px 12px;font-size:12px;line-height:1.35}.card b{display:block;font-weight:500}.card small{color:var(--muted)}.card.off{opacity:.4}.card .tag{display:inline-block;margin-top:6px;font-size:10px;font-style:normal;letter-spacing:.08em;text-transform:uppercase}
 
 /* Experiência 360° */
-.experience{position:fixed;inset:0;background:#000;color:#fff;overflow:hidden}
+.experience{position:fixed;inset:0;background:#000;color:#fff;overflow:hidden;overflow:clip}
 .pano{position:absolute;inset:0}.pano canvas{width:100%;height:100%;display:block;touch-action:none;cursor:grab;outline:none}.pano canvas:active{cursor:grabbing}
 .hotspots{position:absolute;inset:0;pointer-events:none}
 .hotspot{position:absolute;transform:translate(-50%,-50%);pointer-events:auto;width:46px;height:46px;border-radius:50%;display:grid;place-items:center}
@@ -78,3 +78,20 @@ input:focus,textarea:focus,select:focus{border-bottom-color:var(--ink)}textarea{
   .drawer,.sheet{top:auto;left:0;right:0;bottom:0;width:100%;max-height:52dvh;transform:none;border-radius:14px 14px 0 0}.sheet{left:0}
   .status .hint{display:none}.status{bottom:12px;left:16px}.summary{grid-template-columns:1fr}.thumbs{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+/* Câmara fixa num elemento escolhido */
+.unlock{position:absolute;left:50%;bottom:64px;transform:translateX(-50%);z-index:5;border:0;border-radius:999px;padding:10px 18px;background:rgba(17,17,17,.82);color:#fff;font-size:12px;line-height:1;letter-spacing:.04em;white-space:nowrap;backdrop-filter:blur(8px)}
+.unlock button{border:0;background:none;color:#fff;font:inherit;font-weight:600;text-decoration:underline;text-underline-offset:3px;cursor:pointer;padding:0}
+@media(max-width:760px){.unlock{top:96px;bottom:auto}}
+/* Registar uma escolha para toda a casa */
+.register{grid-column:1/-1;display:flex;flex-direction:column;align-items:center;gap:3px;width:100%;margin-top:6px;padding:12px 14px;border:0;border-radius:2px;background:var(--ink,#111);color:#fff;font:600 13px/1.1 inherit;letter-spacing:.12em;text-transform:uppercase;cursor:pointer}
+.register small{font-weight:400;letter-spacing:.02em;text-transform:none;opacity:.75}
+.register:disabled{opacity:.6;cursor:wait}
+.registered{grid-column:1/-1;margin:6px 0 0;padding:10px 12px;background:#f1efe9;color:var(--ink,#111);font-size:12px;text-align:center}
+
+/* bolinhas dos materiais: em cada elemento da vista; clicar abre esse material */
+.matpoint{position:absolute;transform:translate(-50%,-50%);pointer-events:auto;width:40px;height:40px;display:grid;place-items:center;border-radius:50%}
+.matpoint i{width:18px;height:18px;border-radius:50%;border:2.5px solid #fff;background:rgba(255,255,255,.35);box-shadow:0 0 0 6px rgba(255,255,255,.22),0 2px 12px rgba(0,0,0,.4);transition:transform .2s,box-shadow .2s;animation:matpulse 2.4s ease-in-out infinite}
+.matpoint:hover i,.matpoint.on i{transform:scale(1.25);box-shadow:0 0 0 8px rgba(255,255,255,.4),0 2px 12px rgba(0,0,0,.4);animation:none}
+.matpoint span{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);margin-bottom:4px;white-space:nowrap;font-size:11px;letter-spacing:.06em;padding:5px 10px;background:var(--glass);backdrop-filter:blur(10px);opacity:0;transition:opacity .2s;pointer-events:none}
+.matpoint:hover span,.matpoint:focus span,.matpoint.on span{opacity:1}
+@keyframes matpulse{0%,100%{box-shadow:0 0 0 4px rgba(255,255,255,.25),0 2px 12px rgba(0,0,0,.4)}50%{box-shadow:0 0 0 9px rgba(255,255,255,.08),0 2px 12px rgba(0,0,0,.4)}}

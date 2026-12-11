@@ -1,0 +1,27 @@
+{
+ "_": "Âmbito da apresentação: só estas vistas (e as divisões que nelas se escolhem) e 3 opções por material. Apagar este ficheiro (ou esvaziar as listas) volta ao catálogo completo.",
+ "scenes": ["cozinha", "sala_jantar", "wc_social", "suite", "banho_suite", "sotao_chegada", "sotao_bilhar"],
+ "rooms": ["cozinha", "sala", "wc-servico", "suite", "wc-suite", "sotao"],
+ "options": {
+  "floor-dry": ["junia-nat340", "floor-lagos", "floor-okera"],
+  "wall-paint": ["paint-sloop", "paint-havana", "paint-sage"],
+  "skirting": ["rodape-faus-branco", "rodape-dimoldura-carvalho", "v5-skirting-jointec"],
+  "interior-door": ["porta-holanda-branca", "porta-turim-carvalho", "porta-viena-cinza"],
+  "door-handle": ["puxador-sara-preto", "puxador-sara-inox", "v5-handle-arosa-gold"],
+  "wardrobe": ["wardrobe-classic", "v5-wardrobe-parisot", "v5-wardrobe-nymeria"],
+  "wardrobe-handle": ["v5-knob-paolo-gold", "v5-knob-paolo-black"],
+  "cabinet-front": ["kitchen-79941204", "kitchen-84269162", "kitchen-88491382"],
+  "handle": ["kitchen-85470477", "kitchen-85470478", "kitchen-84335821"],
+  "worktop": ["kitchen-17521245", "kitchen-92014042", "kitchen-silestone-calacatta"],
+  "floor-wet": ["urban-bege-60", "certeca-compacto-pavimento", "certeca-gaia-cinza"],
+  "wall-tile": ["urban-bege-30", "urban-branco-30", "certeca-compacto-parede"],
+  "bath-furniture": ["movel-key-branco", "movel-play-carvalho", "movel-avoreli-verde"],
+  "basin": ["lavatorio-sanitana", "v5-89049184", "v5-89049188"],
+  "basin-tap": ["torneira-hao", "torneira-hao-preta", "torneira-bauedge-cromada"],
+  "toilet": ["wc-91427289", "wc-91427286", "wc-91427291"],
+  "toilet-seat": ["tampo-nexo", "wc-82282378", "wc-82264231"],
+  "shower-tray": ["base-sanitana", "wc-81976029", "wc-82002243"],
+  "shower-screen": ["resguardo-aqua", "wc-94150926", "wc-89849399"],
+  "shower-tap": ["duche-essential", "wc-97142910", "wc-91795226"]
+ }
+}

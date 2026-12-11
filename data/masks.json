@@ -20,8 +20,11 @@
  ],
  "cozinha": [
   "cabinet-front",
+  "handle",
+  "kitchen-tap",
   "sala/floor-dry",
   "sala/wall-paint",
+  "sink",
   "wall-tile",
   "worktop"
  ],
