@@ -3,20 +3,25 @@
    Original panoramas, furniture and prior variants remain available. */
 import {execFileSync} from 'node:child_process';
 import {readFileSync, writeFileSync} from 'node:fs';
+import sharp from 'sharp';
 
-// Recreate the aligned lighting source and shared furniture/floor contours.
-execFileSync(process.execPath, ['scripts/kitchen-detail.mjs'], {stdio:'inherit'});
+// The aligned lounge photograph and the floor matte are authored together at the
+// native panorama resolution. All finishes sample light from this exact base.
+const panorama = 'public/pano/hd/cozinha-natural-v5.webp';
+await sharp('public/pano/hd/cozinha-natural-v4.webp')
+  .composite([{input: 'public/pano/details/cozinha-lounge-aligned-v5.webp', left: 0, top: 1410}])
+  .webp({quality: 96, effort: 5}).toFile(panorama);
+await sharp(panorama).resize(1774,887).webp({quality: 90, effort: 5}).toFile('public/pano/cozinha-natural-v5.webp');
 execFileSync(process.execPath, ['scripts/texture-render.mjs', 'cozinha', 'sala/floor-dry', 'floor',
   'junia-nat340', 'floor-lagos', 'floor-okera'], {
   stdio: 'inherit',
   env: {...process.env, MASK: 'ia--sala--floor-dry',
-    MASKHD: 'public/pano/masks/cozinha/ia--sala--floor-dry-detail-v4.png',
+    MASKHD: 'public/pano/details/cozinha-floor-mask-v5.png',
     // Lighting comes from the same restored photograph as the furniture,
     // including the contact shadows outside the new leg silhouettes.
-    BASEHD: 'work/cozinha-natural/detail-projected.webp',
-    SUFFIX: '-natural-v4', ANGLE: '65', SIG: '3', FLOOR_ALBEDO: '0.36',
-    TEXTURES: JSON.stringify({'floor-lagos':'floor-lagos-ref-v4'}),
-    FLOOR_LIGHT: '1.12,1,0.82', FLOOR_CONTACT: '1', QUALITY: '94', LAYER: '1'},
+    BASEHD: panorama,
+    SUFFIX: '-natural-v5', ANGLE: '65', SIG: '3', FLOOR_ALBEDO: '0.36',
+    FLOOR_LIGHT: '1.07,1,0.92', FLOOR_CONTACT: '1', QUALITY: '94', LAYER: '1'},
 });
 
 const path = 'data/ia-variants.json';

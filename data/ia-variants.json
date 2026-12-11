@@ -26,13 +26,13 @@
   },
   "sala/floor-dry": {
    "part": "floor-dry",
-   "mask": "ia--sala--floor-dry-natural-v4",
+   "mask": "ia--sala--floor-dry-natural-v5",
    "images": {
-    "junia-nat340": "/pano/ia/cozinha/sala--floor-dry--junia-nat340-natural-v4.webp",
-    "floor-lagos": "/pano/ia/cozinha/sala--floor-dry--floor-lagos-natural-v4.webp",
-    "floor-okera": "/pano/ia/cozinha/sala--floor-dry--floor-okera-natural-v4.webp"
+    "junia-nat340": "/pano/ia/cozinha/sala--floor-dry--junia-nat340-natural-v5.webp",
+    "floor-lagos": "/pano/ia/cozinha/sala--floor-dry--floor-lagos-natural-v5.webp",
+    "floor-okera": "/pano/ia/cozinha/sala--floor-dry--floor-okera-natural-v5.webp"
    },
-   "none": "/pano/ia/cozinha/sala--floor-dry--junia-nat340-natural-v4.webp"
+   "none": "/pano/ia/cozinha/sala--floor-dry--junia-nat340-natural-v5.webp"
   },
   "interior-door~0": {
    "part": "interior-door",
