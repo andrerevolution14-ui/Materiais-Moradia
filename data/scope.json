@@ -1,6 +1,17 @@
 {
  "_": "Vistas, divisões e opções por material. roomOptions substitui a lista de um material apenas na divisão indicada.",
  "roomOptions": {
+  "cozinha": {
+   "wall-tile": ["urban-bege-30", "certeca-onix-verde", "certeca-compacto-parede"]
+  },
+  "sala": {
+   "interior-door": [
+    "porta-holanda-branca", "porta-turim-carvalho", "porta-viena-cinza",
+    "porta-lisa-areia", "porta-lisa-cinza-claro", "porta-lisa-cinza-medio",
+    "porta-lisa-carvalho", "porta-lisa-nogueira", "porta-lisa-antracite"
+   ],
+   "window": ["window-anicolor-aji"]
+  },
   "sotao": {
    "window": ["window-anicolor-aji"]
   },
@@ -16,7 +27,7 @@
    "wall-tile": ["urban-bege-30", "certeca-compacto-parede", "certeca-bali-grafite", "certeca-onix-verde", "certeca-bali-azul"]
   }
  },
- "scenes": ["cozinha", "sala_jantar", "wc_social", "suite", "banho_suite", "sotao_chegada", "sotao_bilhar"],
+ "scenes": ["cozinha", "sala_jantar", "sala_jantar_posicao2", "wc_social", "suite", "banho_suite", "sotao_chegada", "sotao_bilhar"],
  "rooms": ["cozinha", "sala", "wc-servico", "suite", "wc-suite", "sotao"],
  "options": {
   "floor-dry": ["junia-nat340", "floor-newcastle", "floor-okera"],

@@ -17,16 +17,13 @@
    }
   },
   "wall-tile": {
-   "mask": "ia--wall-tile",
+   "mask": "ia--wall-tile-fiada-v1",
    "images": {
-    "urban-bege-30": "/pano/ia/cozinha/wall-tile--urban-bege-30-nicho-alto.webp",
-    "urban-branco-30": "/pano/ia/cozinha/wall-tile--urban-branco-30-nicho-alto.webp",
-    "certeca-compacto-parede": "/pano/ia/cozinha/wall-tile--certeca-compacto-parede-nicho-alto.webp"
-   },
-   "masks": {
-    "urban-bege-30": "ia--wall-tile-urban-bege-30-nicho",
-    "urban-branco-30": "ia--wall-tile-urban-branco-30-nicho",
-    "certeca-compacto-parede": "ia--wall-tile-certeca-compacto-parede-nicho"
+    "urban-bege-30": "/pano/ia/cozinha/wall-tile--urban-bege-30-fiada-v1.webp",
+    "certeca-onix-verde": "/pano/ia/cozinha/wall-tile--certeca-onix-verde-fiada-v1.webp",
+    "certeca-bali-grafite": "/pano/ia/cozinha/wall-tile--certeca-bali-grafite-fiada-v1.webp",
+    "urban-branco-30": "/pano/ia/cozinha/wall-tile--urban-branco-30-fiada-v1.webp",
+    "certeca-compacto-parede": "/pano/ia/cozinha/wall-tile--certeca-compacto-parede-fiada-v1.webp"
    }
   },
   "sala/floor-dry": {
@@ -92,7 +89,7 @@
   },
   "kitchen-tap--orig": {
    "part": "kitchen-tap",
-   "mask": "ia--kitchen-tap--orig",
+   "mask": "ia--kitchen-tap--orig-fiada-v1",
    "images": {},
    "none": "/pano/ia/cozinha/kitchen-tap--orig.webp"
   }

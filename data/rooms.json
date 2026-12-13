@@ -102,11 +102,8 @@
         "worktop",
         "sink",
         "kitchen-tap",
-        "appliance",
         "floor-wet",
-        "wall-tile",
-        "wall-paint",
-        "window"
+        "wall-tile"
       ]
     },
     {

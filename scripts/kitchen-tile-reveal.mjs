@@ -1,128 +1,100 @@
 import sharp from 'sharp';
 
-// Coordinates in the native 1050 × 370 backsplash crop. Trace the underside
-// of the cabinet and the silhouette at the counter, including the objects
-// that stand in front of the back edge of the selected worktop.
-const light = [[57,77],[86,76.8],[154,75.2],[260,72.1],[400,69.2],[570,65.8],
-  [730,64],[890,63.4],[961,63.2],[994,57.8]];
-const sill = [[57,269],[68,267],[100,263.5],[118,260.7],[127,259.2],[151,256],
-  [175,258],[242,262.5],[303,266.4],[432,274],[550,281],[650,286.7],
-  [748,289],[824,291.5],[963,293.8],[994,336]];
-const profiles = {
-  'urban-bege-30': {left:151, right:963, surface:'cozinha-bege-superficie.png'},
-  'urban-branco-30': {left:161, right:963, objects:'cozinha-branco-objetos.png'},
-  'certeca-compacto-parede': {left:158, right:962, objects:'cozinha-compacto-objetos.png'}
-};
-function heightAt(points,x) {
+// The 360° source is an equirectangular image, not a flat elevation. These
+// surveyed contours follow the existing cabinets, two returns and worktop.
+export const crop={left:2500,top:1320,width:1050,height:370};
+const hd={width:5760,height:2880};
+const cabinet=[[57,67],[86,67],[154,65.4],[260,62.3],[400,59.4],[570,56],[730,54.2],[890,53.6],[961,53.4],[994,48]];
+const counter=[[57,269],[107,265.6],[151,261.85],[216,263],[251,264.15],[303,266.4],[432,274.4],[550,281],[650,286.7],[748,289],[824,291.5],[963,293.8],[994,336]];
+const columns=[[57,118],[151,289],[303,610],[498,1001],[727,1462],[844,1698],[884,1778],[889,1791],[934,1877],[963,1942],[994,1999]];
+const lip=[[118,138],[421,129],[920,118],[1116,113],[1463,110],[1855,107],[1999,105]];
+const sill=[[118,551],[289,521],[481,532],[660,540],[890,553],[1010,558],[1200,563],[1440,570],[1520,574],[1600,586],[1783,590],[1942,593],[1999,677]];
+
+// Keep the visible feet of the accessories over any independent worktop.
+// All coordinates here are in the 2112 × 744 reference.
+const feet=[
+  [[239,502],[241,515],[245,527],[251,535],[260,541],[272,544],[297,545],[321,543],[333,539],[341,530],[346,518],[348,503]],
+  [[513,531],[515,541],[519,548],[529,551],[551,552],[571,551],[582,547],[586,538]],
+  [[672,526],[674,536],[680,542],[693,544],[838,555],[849,554],[855,547],[857,529]],
+  [[1701,605],[1703,612],[1709,617],[1725,620],[1747,621],[1768,618],[1776,613],[1776.5,592]],
+  [[1790,602],[1793,613],[1801,618],[1812,621],[1838,623],[1862,620],[1872,616],[1877,604]]
+];
+function at(points,x) {
   const i=points.findIndex(([end])=>end>=x);
   if(i<=0) return points[i===0 ? 0 : points.length-1][1];
   const [a,y]=points[i-1],[b,z]=points[i];
   return y+(z-y)*(x-a)/(b-a);
 }
-const clamp = (v,lo=0,hi=1) => Math.min(hi,Math.max(lo,v));
-const gaussian = v => Math.exp(-v*v);
-const donorGuide=[[57,73],[154,72],[498,63],[963,57],[994,54]];
-const lightColor = [255,238,201];
-
-async function foreground(profile, crop) {
-  const name = profile.objects || profile.surface;
-  const matte = await sharp('scripts/variants/'+name).extractChannel(0).raw().toBuffer();
-  if (profile.objects) return matte;
-  // The sand variant already has a detailed surface matte, including the
-  // gaps between leaves. Invert it only inside each object's own bounds.
-  const items = [[88,145,218,269],[254,177,291,272],[334,143,432,275],
-    [846,204,883,304],[889,185,935,306]];
-  const objects=Buffer.alloc(matte.length);
-  for(const [x0,y0,x1,y1] of items) {
-    for(let x=x0;x<=x1;x++) {
-      const wallEdge=heightAt(sill,x);
-      for(let y=y0;y<=y1;y++) {
-        const p=y*crop.width+x;
-        if(y<wallEdge-1) objects[p]=255-matte[p];
-      }
-    }
-  }
-  // Below the back edge of the countertop only the silhouettes extend the layer.
-  const feet=[
-    [[119,259],[122,262],[127,265],[135,266.7],[149,267.4],[159,266.3],[165,265],[168,262],[171,257]],
-    [[255,263.5],[257.4,268.7],[260,270.1],[277,271.2],[288,270.6],[291.2,267.8],[292,265.4]],
-    [[847,290.5],[849,300.6],[852,303],[873,304],[880.6,301.6],[882.1,291]],
-    [[889.4,291.4],[892,303],[898,306],[918,306],[930,302.6],[933.6,292.8]]];
-  for(const outline of feet){
-    for(let x=Math.ceil(outline[0][0]);x<=outline.at(-1)[0];x++){
-      const end=heightAt(outline,x);
-      for(let y=Math.floor(heightAt(sill,x)-1);y<=Math.ceil(end);y++)
-        objects[y*crop.width+x]=Math.round(255*clamp(end-y+.5));
-    }
-  }
-  return objects;
+const clamp=v=>Math.min(1,Math.max(0,v));
+const mix=(a,b,t)=>a+(b-a)*t;
+function sample(image,x,y,c){
+  const u=Math.floor(x),v=Math.floor(y),i=3*(v*2112+u)+c, j=i+3*2112;
+  return mix(mix(image[i],image[i+3],x-u),mix(image[j],image[j+3],x-u),y-v);
 }
 
-export async function finishReveal(photo, crop, size, maskPath, id) {
-  const profile=profiles[id], objects=await foreground(profile,crop);
-  const mask=Buffer.alloc(crop.width*crop.height);
-  const source=Buffer.from(photo);
-  const cast=await sharp(objects,{raw:{width:crop.width,height:crop.height,channels:1}})
-    .blur(3).extractChannel(0).raw().toBuffer();
-  const shelf=[113,93,76];
-  const underside=[177,151,121];
-  for(let x=57;x<=994;x++){
-    const front=heightAt(light,x)-9.8;
-    const leftRun=clamp((x-57)/(profile.left-57));
-    const rightRun=clamp((994-x)/(994-profile.right));
-    const inset=Math.min(leftRun,rightRun);
-    // Three planes meet at each rear corner. In panorama pixels a horizontal
-    // surface below eye level and one overhead converge in opposite directions.
-    const span=9+(13.5+5*(x-57)/937)*inset;
-    const rear=front+span;
-    const bottom=heightAt(sill,x);
-    const inner=Math.min(x-profile.left,profile.right-x);
-    const side=clamp(.5-inner/1.5);
-    const joint=Math.exp(-Math.abs(inner)/8);
-    const ledEnds=clamp((x-profile.left+4)/9)*clamp((profile.right-x+4)/9);
-    const faceExposure=1-side*(.17+.12*inset)-.085*joint;
-    const donorTop=heightAt(donorGuide,x);
-    for(let y=Math.floor(front-2);y<=Math.ceil(bottom+20);y++){
+export function projectNiche(image) {
+  const mask=Buffer.alloc(crop.width*crop.height),rgb=Buffer.alloc(3*mask.length);
+  for(let x=53;x<999;x++){
+    const sx=at(columns,x),front=at(cabinet,x),bottom=at(counter,x);
+    const top=at(lip,sx),base=at(sill,sx);
+    const foot=feet.find(f=>sx>=f[0][0] && sx<=f.at(-1)[0]);
+    const edge=foot ? Math.max(at(foot,sx),base) : base;
+    const axis=(base-top)/(bottom-front);
+    const drop=foot && sx<352 ? .28 : .5;
+    const end=bottom+(edge-base)*drop;
+    const side=clamp(x-57.25)*clamp(994-x);
+    for(let y=Math.floor(front)-5;y<=Math.ceil(end)+6;y++){
       const p=y*crop.width+x;
-      const item=objects[p]/255;
-      const a=clamp((y-front+1.6)/1.7)*clamp(x-57.5+.003*(y-front))*clamp(994-x);
-      mask[p]=Math.round(255*a*Math.max(clamp(bottom-y+.55),item));
-      if(!mask[p]) continue;
-      const d=y-front, h=y-rear;
-      const wallWeight=clamp(h+.5);
-      if(wallWeight<1){
-        const t=clamp(d/span);
-        // A shaded front lip, softly lit soffit and a separate recessed LED
-        // are all fixed to the room, independent of cabinet colour.
-        const bounce=.25+.45*t-.14*side-.12*joint+.08*Math.sin((x-57)*.0034);
-        const lip=1-.27*Math.exp(-Math.max(0,d)/1.15);
-        const led=(.85*gaussian((t-.72)*span/1.25)+.19*gaussian((t-.72)*span/4.5))*ledEnds;
-        for(let k=0;k<3;k++){
-          const colour=(shelf[k]+(underside[k]-shelf[k])*bounce)*lip;
-          photo[3*p+k]=Math.round(colour+(lightColor[k]-colour)*clamp(led));
-        }
-      }
-      if(wallWeight>0){
-        const clearY=143;
-        const srcY=y<clearY ? donorTop+(y-rear)*(clearY-donorTop)/(clearY-rear) : y;
-        const row=Math.floor(srcY), frac=srcY-row;
-        const edgeShade=.085*Math.exp(-h/2.5)+.07*Math.exp(-Math.abs(bottom-y)/2.3);
-        // Shadows cast by the photographed accessories land on the wall only.
-        const shadow=cast[(y-4)*crop.width+x-9]/255;
-        const shade=faceExposure*(1-edgeShade)*(1-.14*shadow);
-        const bounce=(.12+.05*ledEnds)*Math.exp(-h/12);
-        for(let k=0;k<3;k++){
-          const j=3*p+k, i=3*(row*crop.width+x)+k;
-          const material=source[i]+(source[i+3*crop.width]-source[i])*frac;
-          const lit=material*shade+(lightColor[k]-material*shade)*bounce;
-          const surface=lit*(1-item)+source[j]*item;
-          photo[j]=Math.round(clamp(photo[j]*(1-wallWeight)+surface*wallWeight,0,255));
-        }
+      const sy=y>bottom ? base+(y-bottom)/drop : top+axis*(y-front);
+      // Soft contact darkening below the objects is composited over each
+      // worktop. Bleed wall colour outside the matte for filtered previews.
+      const distance=y-end;
+      const wall=clamp(.65-distance);
+      const shadow=foot && edge>base+1 ? .4*Math.exp(-Math.max(0,distance)/1.45) : 0;
+      const a=wall+(1-wall)*shadow;
+      mask[p]=Math.round(255*side*clamp(y-front+1.12)*a);
+      const v=Math.min(edge-.8,Math.max(top,sy));
+      for(let c=0;c<3;c++){
+        let value=0;
+        for(const dx of [-.5,.5])for(const dy of [-.5,.5])value+=sample(image,sx+dx,v+dy,c)*.25;
+        if(shadow) value=mix(22,value,wall/a);
+        rgb[3*p+c]=Math.round(value);
       }
     }
   }
+  return {rgb,mask};
+}
+
+async function saveMask(mask,name){
   await sharp(mask,{raw:{width:crop.width,height:crop.height,channels:1}})
-    .extend({left:crop.left,top:crop.top,right:size.width-crop.left-crop.width,
-      bottom:size.height-crop.top-crop.height,background:'#000'})
-    .greyscale().png().toFile(maskPath);
+    .extend({left:crop.left,top:crop.top,right:hd.width-crop.left-crop.width,
+      bottom:hd.height-crop.top-crop.height,background:'#000'})
+    .greyscale().png().toFile('public/pano/masks/cozinha/'+name+'.png');
+}
+export async function saveLayer(rgb,mask,maskName,name){
+  const file='ia/cozinha/'+name+'.webp';
+  // Save the mask separately so the viewer can also locate the material.
+  if (mask) await saveMask(mask,maskName);
+  await sharp(rgb,{raw:{width:crop.width,height:crop.height,channels:3}})
+    .extend({left:crop.left,top:crop.top,right:hd.width-crop.left-crop.width,
+      bottom:hd.height-crop.top-crop.height,background:'#000'})
+    .webp({lossless:true,effort:4}).toFile('public/pano/hd/'+file);
+  await sharp('public/pano/hd/'+file).resize(1774,887)
+    .webp({lossless:true,effort:4}).toFile('public/pano/'+file);
+}
+
+// The old brass tap matte included isolated fragments of dark marble which
+// appeared as black dots against pale ceramic. Keep the fixture independent.
+export async function cleanTapMask(){
+  const name='ia--kitchen-tap--orig-fiada-v1';
+  const mask=await sharp('public/pano/masks/cozinha/ia--kitchen-tap--orig.png')
+    .extract(crop).extractChannel(0).raw().toBuffer();
+  for(let y=0;y<crop.height;y++)for(let x=0;x<crop.width;x++){
+    const p=y*crop.width+x;
+    if(y<175 || (y<245 && x>790) || (x>=789 && y>179 && y<=189)) mask[p]=0;
+    if(x>=781 && x<=787 && y>=177 && y<=187) mask[p]=255;
+    if(y>=180 && y<191 && x===788) mask[p]=Math.round(255*clamp((y-186)/4));
+  }
+  await saveMask(mask,name);
+  return name;
 }
