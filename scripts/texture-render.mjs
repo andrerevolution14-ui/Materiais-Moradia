@@ -234,6 +234,18 @@ async function render(T, W, srcPano, out) {
       }
     }
   }
+  // On the two stair flights the sharp changes in light are the risers.
+  // Preserve them and fade back to the smooth ground plane at the landing.
+  if (mode === 'floor' && process.env.FLOOR_STEPS === '1') {
+    for (let y = Hh >> 1; y < Hh; y++) {
+      for (let x = Math.floor(420 * s); x < 1270 * s; x++) {
+        const p = y * W + x;
+        if (!M[p]) continue;
+        const weight = .96 * Math.max(0, Math.min(1, (x / s - 420) / 50, (1270 - x / s) / 60, (874 - y / s) / 15));
+        Lp[p] = Math.round(Lp[p] + (Lb[p] - Lp[p]) * weight);
+      }
+    }
+  }
   const RGBp = mode === 'paint' ? await sharp(base, {raw: {width: W, height: Hh, channels: 3}}).blur(Math.max(0.3, 6 * s)).raw().toBuffer() : null;
   // luz de referência: mediana da luminância (linear) dentro da máscara
   const ls = []; for (let p = 0; p < W * Hh; p += 7) if (M[p] >= 128) ls.push(lin[Lp[p]]); ls.sort((a, b) => a - b);
@@ -317,12 +329,17 @@ for (const id of products) {
   const textureId = textureOverrides[id] || id;
   const T = await loadTex(textureId);
   const name = `${file}--${textureId}${suffix}.webp`;
-  await render(T, 5760, process.env.BASEHD || `public/pano/hd/${scene}.webp`, `public/pano/hd/ia/${scene}/${name}`);
+  // Regenerate a single registered asset without replacing sibling options,
+  // including combined variants where the doors use the original render.
+  const url = process.env.ASSET || `/pano/ia/${scene}/${name}`;
+  const hd = 'public' + url.replace('/pano/', '/pano/hd/');
+  await render(T, 5760, process.env.BASEHD || `public/pano/hd/${scene}.webp`, hd);
   // Both tiers share exactly the same geometry, lighting and mask boundaries.
-  await sharp(`public/pano/hd/ia/${scene}/${name}`).resize(MW, MH).webp({quality: 88, effort: 5}).toFile(`public/pano/ia/${scene}/${name}`);
-  entry.images[id] = `/pano/ia/${scene}/${name}`;
+  await sharp(hd).resize(MW, MH).webp({quality: 88, effort: 5}).toFile('public' + url);
+  entry.images[id] = url;
   console.log(scene, key, id);
 }
+if (process.env.ASSET) process.exit(0);
 const finalMask = process.env.MASKHD
   ? sharp(await sharp(process.env.MASKHD).greyscale().extractChannel(0).png().toBuffer())
   : sharp(M0, {raw: {width: MW, height: MH, channels: 1}});

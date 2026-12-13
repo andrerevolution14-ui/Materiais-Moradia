@@ -20,11 +20,11 @@ npm run build
 npm start
 ```
 
-O build gera a versão estática em `out/`. `npm start` serve essa versão localmente; pode definir `PORT` para usar outra porta.
+O build gera a aplicação Next.js em `.next/`. O comando `npm start` usa a porta definida em `PORT` ou a porta 8791.
 
 ## Publicação no Vercel
 
-Importar este repositório com a framework **Next.js**, diretório raiz `./`, instalação `npm ci` e build `npm run build`. As definições estão em `vercel.json`. Não são necessárias variáveis de ambiente, base de dados ou chaves de API.
+Importar este repositório com a framework **Next.js**, diretório raiz `./`, instalação `npm ci` e build `npm run build`. As definições estão em `vercel.json`. As sessões e os pedidos precisam de uma base de dados e de uma palavra-passe de administração. Consulte a secção de pedidos por divisão.
 
 A integração GitHub/Vercel publica as alterações da branch `main`. Não enviar `node_modules`, `out`, `.next`, ficheiros `.env` ou pastas locais de trabalho para o repositório.
 
@@ -58,9 +58,14 @@ Os panoramas WebP são preservados na resolução original. Os detalhes aprovado
 - `/nome` abre a sessão de um cliente: catálogo por divisão (dados em `data/` e imagens em `public/catalog/`, copiados do CatalogoMoradias; o catálogo vive agora só neste projeto), escolhas guardadas no servidor, sem preços visíveis, e caixa de alterações externas.
 - `/admin` (palavra-passe): cria sessões, copia o link, liga ou desliga materiais no catálogo de cada cliente, vê preços e desvio face ao plafond unitário, e trata os pedidos externos.
 - Os pedidos externos chegam ao painel tal como o cliente os escreveu (texto cru, com a divisão), sem processamento por IA.
-- Armazenamento: Neon via `DATABASE_URL` (tabelas criadas automaticamente). Sem a variável, em desenvolvimento usa `.data/store.json`; no Vercel a app recusa arrancar sem ela.
-- Variáveis: ver `.env.example`. O build deixou de ser estático (`output: export` removido); `npm start` corre `next start`.
-- A vista 3D por FBX ainda não está ligada: o painel mostra a amostra do material escolhido.
+
+## Pedidos por divisão
+
+Em cada panorama, **Pedir alteração** abre a caixa de texto da divisão atual. O mesmo botão aparece no painel de materiais. O rascunho fica nesse separador, separado por cliente e divisão. O envio é explícito e associa o texto à sessão, divisão e vista. O histórico apresenta os pedidos da divisão e permite consultar os restantes. Uma mensagem enviada pede a análise do consultor e não modifica a imagem 360°.
+
+Em `/admin`, abrir o cliente para consultar os pedidos, filtrar por divisão e voltar ao panorama. O estado é visível ao cliente. A nota interna de cada pedido é exclusiva do consultor. Quem possuir o endereço de uma sessão pode ler os respetivos pedidos, por isso deve usar-se um endereço separado para cada cliente.
+
+Em desenvolvimento com Node 22.13+ e sem ligação a PostgreSQL, a primeira abertura da aplicação importa `.data/store.json` para `.data/store.sqlite`. A importação preserva o JSON original. Os registos seguintes ficam na base SQLite. `DATA_FILE` pode apontar para um JSON de teste e a base correspondente será criada ao lado. Versões antigas do Node sem SQLite conservam o modo JSON. No Vercel, é necessário configurar `DATABASE_URL` ou `POSTGRES_URL` para o Neon, além de `ADMIN_PASSWORD` e, de preferência, `SESSION_SECRET`. A tabela `change_requests` é criada ou atualizada na primeira utilização. Os dados locais e de produção são independentes.
 
 ## Vista 3D da moradia
 

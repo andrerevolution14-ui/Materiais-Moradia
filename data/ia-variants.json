@@ -34,7 +34,7 @@
    "mask": "ia--sala--floor-dry-natural-v5",
    "images": {
     "junia-nat340": "/pano/ia/cozinha/sala--floor-dry--junia-nat340-natural-v5.webp",
-    "floor-lagos": "/pano/ia/cozinha/sala--floor-dry--floor-lagos-lavado-natural-v5.webp",
+    "floor-newcastle": "/pano/ia/cozinha/sala--floor-dry--floor-newcastle-natural-v5.webp",
     "floor-okera": "/pano/ia/cozinha/sala--floor-dry--floor-okera-natural-v5.webp"
    },
    "none": "/pano/ia/cozinha/sala--floor-dry--junia-nat340-natural-v5.webp"
@@ -64,6 +64,7 @@
   },
   "handle": {
    "mask": "ia--handle",
+   "none": "/pano/ia/cozinha/handle--kitchen-85470477.webp",
    "images": {
     "kitchen-85470477": "/pano/ia/cozinha/handle--kitchen-85470477.webp",
     "kitchen-85470478": "/pano/ia/cozinha/handle--kitchen-85470478.webp"
@@ -100,6 +101,7 @@
   "floor-wet": {
    "part": "floor-wet",
    "mask": "ia--floor-wet",
+   "none": "/pano/ia/wc_social/floor-wet--urban-bege-60.webp",
    "images": {
     "urban-bege-60": "/pano/ia/wc_social/floor-wet--urban-bege-60.webp",
     "certeca-compacto-pavimento": "/pano/ia/wc_social/floor-wet--certeca-compacto-pavimento.webp",
@@ -109,11 +111,13 @@
   "interior-door~0": {
    "part": "interior-door",
    "owner": "wc-servico",
-   "mask": "ia--interior-door~0",
+   "mask": "ia--interior-door~0-v2",
+   "masks": {"porta-turim-carvalho": "ia--interior-door~0"},
    "images": {
-    "porta-holanda-branca": "/pano/ia/wc_social/interior-door~0--porta-holanda-branca.webp",
+    "porta-holanda-branca": "/pano/ia/wc_social/interior-door~0--porta-holanda-branca-v2.webp",
+    "porta-berna-natural": "/pano/ia/wc_social/interior-door~0--porta-berna-natural.webp",
     "porta-turim-carvalho": "/pano/ia/wc_social/interior-door~0--porta-turim-carvalho.webp",
-    "porta-viena-cinza": "/pano/ia/wc_social/interior-door~0--porta-viena-cinza.webp"
+    "porta-viena-cinza": "/pano/ia/wc_social/interior-door~0--porta-viena-cinza-v2.webp"
    }
   },
   "wall-tile": {
@@ -121,7 +125,10 @@
    "images": {
     "urban-bege-30": "/pano/ia/wc_social/wall-tile--urban-bege-30.webp",
     "urban-branco-30": "/pano/ia/wc_social/wall-tile--urban-branco-30.webp",
-    "certeca-compacto-parede": "/pano/ia/wc_social/wall-tile--certeca-compacto-parede.webp"
+    "certeca-compacto-parede": "/pano/ia/wc_social/wall-tile--certeca-compacto-parede.webp",
+    "certeca-bali-grafite": "/pano/ia/wc_social/wall-tile--certeca-bali-grafite.webp",
+    "certeca-onix-verde": "/pano/ia/wc_social/wall-tile--certeca-onix-verde.webp",
+    "certeca-bali-azul": "/pano/ia/wc_social/wall-tile--certeca-bali-azul.webp"
    }
   }
  },
@@ -162,9 +169,7 @@
    "owner": "wc-suite",
    "mask": "ia--interior-door~0",
    "images": {
-    "porta-holanda-branca": "/pano/ia/banho_suite/interior-door~0--porta-holanda-branca.webp",
-    "porta-turim-carvalho": "/pano/ia/banho_suite/interior-door~0--porta-turim-carvalho.webp",
-    "porta-viena-cinza": "/pano/ia/banho_suite/interior-door~0--porta-viena-cinza.webp"
+    "porta-turim-carvalho": "/pano/ia/banho_suite/interior-door~0--porta-turim-carvalho.webp"
    }
   },
   "interior-door~1": {
@@ -172,9 +177,7 @@
    "owner": "wc-suite",
    "mask": "ia--interior-door~1",
    "images": {
-    "porta-holanda-branca": "/pano/ia/banho_suite/interior-door~1--porta-holanda-branca.webp",
-    "porta-turim-carvalho": "/pano/ia/banho_suite/interior-door~1--porta-turim-carvalho.webp",
-    "porta-viena-cinza": "/pano/ia/banho_suite/interior-door~1--porta-viena-cinza.webp"
+    "porta-turim-carvalho": "/pano/ia/banho_suite/interior-door~1--porta-turim-carvalho.webp"
    }
   },
   "wall-tile": {
@@ -182,7 +185,10 @@
    "images": {
     "urban-bege-30": "/pano/ia/banho_suite/wall-tile--urban-bege-30.webp",
     "urban-branco-30": "/pano/ia/banho_suite/wall-tile--urban-branco-30.webp",
-    "certeca-compacto-parede": "/pano/ia/banho_suite/wall-tile--certeca-compacto-parede.webp"
+    "certeca-compacto-parede": "/pano/ia/banho_suite/wall-tile--certeca-compacto-parede.webp",
+    "certeca-bali-grafite": "/pano/ia/banho_suite/wall-tile--certeca-bali-grafite.webp",
+    "certeca-onix-verde": "/pano/ia/banho_suite/wall-tile--certeca-onix-verde.webp",
+    "certeca-bali-azul": "/pano/ia/banho_suite/wall-tile--certeca-bali-azul.webp"
    }
   }
  },

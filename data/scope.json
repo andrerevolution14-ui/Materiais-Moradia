@@ -1,9 +1,25 @@
 {
- "_": "Âmbito da apresentação: só estas vistas (e as divisões que nelas se escolhem) e 3 opções por material. Apagar este ficheiro (ou esvaziar as listas) volta ao catálogo completo.",
+ "_": "Vistas, divisões e opções por material. roomOptions substitui a lista de um material apenas na divisão indicada.",
+ "roomOptions": {
+  "sotao": {
+   "window": ["window-anicolor-aji"]
+  },
+  "suite": {
+   "interior-door": ["porta-holanda-branca", "porta-berna-natural", "porta-viena-cinza"]
+  },
+  "wc-suite": {
+   "interior-door": ["porta-holanda-branca", "porta-berna-natural", "porta-viena-cinza"],
+   "wall-tile": ["urban-bege-30", "certeca-compacto-parede", "certeca-bali-grafite", "certeca-onix-verde", "certeca-bali-azul"]
+  },
+  "wc-servico": {
+   "interior-door": ["porta-holanda-branca", "porta-berna-natural", "porta-viena-cinza"],
+   "wall-tile": ["urban-bege-30", "certeca-compacto-parede", "certeca-bali-grafite", "certeca-onix-verde", "certeca-bali-azul"]
+  }
+ },
  "scenes": ["cozinha", "sala_jantar", "wc_social", "suite", "banho_suite", "sotao_chegada", "sotao_bilhar"],
  "rooms": ["cozinha", "sala", "wc-servico", "suite", "wc-suite", "sotao"],
  "options": {
-  "floor-dry": ["junia-nat340", "floor-lagos", "floor-okera"],
+  "floor-dry": ["junia-nat340", "floor-newcastle", "floor-okera"],
   "wall-paint": ["paint-sloop", "paint-havana", "paint-sage"],
   "skirting": ["rodape-faus-branco", "rodape-dimoldura-carvalho", "v5-skirting-jointec"],
   "interior-door": ["porta-holanda-branca", "porta-turim-carvalho", "porta-viena-cinza"],

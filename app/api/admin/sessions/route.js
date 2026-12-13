@@ -5,8 +5,8 @@ import {handle, json, fail, body, SLUG, RESERVED, slugify} from '../../../../lib
 export const dynamic = 'force-dynamic';
 export const GET = handle(async request => {
   if (!isAdmin(request)) return fail(401, 'Sem sessão de administrador.');
-  const [sessions, requests] = await Promise.all([store.listSessions(), store.listRequests()]);
-  return json({sessions: sessions.map(s => ({slug: s.slug, name: s.name, updatedAt: s.updatedAt, chosen: Object.values(s.selections).reduce((n, r) => n + Object.keys(r).length, 0), openRequests: requests.filter(r => r.slug === s.slug && r.status === 'novo').length}))});
+  const [sessions, counts] = await Promise.all([store.listSessions(), store.openRequestCounts()]);
+  return json({sessions: sessions.map(s => ({slug: s.slug, name: s.name, updatedAt: s.updatedAt, chosen: Object.values(s.selections).reduce((n, r) => n + Object.keys(r).length, 0), openRequests: counts.get(s.slug) || 0}))});
 });
 export const POST = handle(async request => {
   if (!isAdmin(request)) return fail(401, 'Sem sessão de administrador.');

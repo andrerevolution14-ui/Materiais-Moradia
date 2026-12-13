@@ -180,8 +180,8 @@
     },
     {
       "id": "wc-suite",
-      "label": "WC da suite",
-      "title": "Casa de banho da suite",
+      "label": "WC da suíte",
+      "title": "Casa de banho da suíte",
       "subtitle": "Escolha as superfícies, os tons e os detalhes.",
       "budget": [
         [
@@ -311,6 +311,7 @@
         "wall-paint",
         "skirting",
         "interior-door",
+        "door-handle",
         "window"
       ]
     },

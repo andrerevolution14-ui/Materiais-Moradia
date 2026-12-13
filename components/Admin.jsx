@@ -1,5 +1,7 @@
 'use client';
 import {useCallback,useEffect,useState} from 'react';
+import {requestLocation} from '../lib/changeRequests';
+import {SHOWN} from '../lib/scenes';
 const api=async(url,opt)=>{const r=await fetch(url,{cache:'no-store',...opt,headers:{'content-type':'application/json'},body:opt?.body&&JSON.stringify(opt.body)});const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(j.error||'Erro'),{status:r.status});return j;};
 const eur=n=>n==null?'—':n.toLocaleString('pt-PT',{style:'currency',currency:'EUR'});
 
@@ -29,7 +31,7 @@ function List({sessions,onOpen,reload}){
   const [name,setName]=useState(''),[err,setErr]=useState('');
   return <><form className="box" onSubmit={async e=>{e.preventDefault();setErr('');try{const r=await api('/api/admin/sessions',{method:'POST',body:{name}});setName('');await reload();onOpen(r.slug);}catch(x){setErr(x.message);}}}>
     <h2>Nova sessão de cliente</h2><div className="row"><input type="text" style={{flex:1,minWidth:200}} value={name} onChange={e=>setName(e.target.value)} placeholder="Nome do cliente (ex.: Bruno)"/><button className="btn" disabled={!name.trim()}>Criar</button></div><p className="err">{err}</p></form>
-    <div className="list">{sessions.map(s=><div className="item" key={s.slug}><div><b>{s.name}</b><div className="muted">/{s.slug} · {s.chosen} escolhas{s.openRequests?<> · <span className="pill new">{s.openRequests} pedido(s) novo(s)</span></>:null}</div></div>
+    <div className="list">{sessions.map(s=><div className="item" key={s.slug}><div><b>{s.name}</b><div className="muted">/{s.slug} · {s.chosen} escolhas{s.openRequests?<> · <span className="pill new">{s.openRequests===1?'1 pedido novo':s.openRequests+' pedidos novos'}</span></>:null}</div></div>
       <div className="row"><button className="btn ghost" onClick={()=>navigator.clipboard?.writeText(`${location.origin}/${s.slug}`)}>Copiar link</button><button className="btn" onClick={()=>onOpen(s.slug)}>Abrir</button></div></div>)}{!sessions.length&&<p className="muted">Ainda não há sessões.</p>}</div></>;
 }
 function Detail({slug}){
@@ -41,17 +43,52 @@ function Detail({slug}){
   const toggle=async(product,on)=>{await api(`/api/admin/sessions/${slug}`,{method:'PATCH',body:{allow:{room:cur.id,product,on}}});load();};
   return <><div className="row" style={{justifyContent:'space-between'}}><div><h2 style={{margin:0,fontFamily:'var(--serif)',fontWeight:400}}>{d.name}</h2><p className="muted" style={{margin:'4px 0 0'}}>{typeof location!=='undefined'&&location.origin}/{slug}</p></div>
     <button className="btn ghost" onClick={async()=>{if(confirm('Apagar esta sessão e os seus pedidos?')){await api(`/api/admin/sessions/${slug}`,{method:'DELETE'});location.reload();}}}>Apagar</button></div>
-    <div className="box" style={{marginTop:16}}><h2>Pedidos de alteração externa</h2>{d.requests.length?d.requests.map(r=><Req key={r.id} r={r} reload={load}/>):<p className="muted">Sem pedidos.</p>}</div>
+    <ClientRequests data={d} reload={load}/>
     <div className="tabs" style={{margin:'20px 0'}}>{d.rooms.map(r=><button key={r.id} aria-pressed={r.id===cur.id} onClick={()=>setRoom(r.id)}>{r.label}</button>)}</div>
     <p className="muted">Catálogo do cliente: ative os materiais que ele pode ver. Os preços só aparecem aqui. Os materiais acima do plafond unitário aparecem marcados (extra de obra).</p>
     {cur.groups.map(g=><section className="group" key={g.part}><h3>{g.label}<small>selecionado: {g.products.find(p=>p.id===(cur.selection[g.part]||'').split('#')[0])?.title||'—'}{(cur.selection[g.part]||'').includes('#')?` #${cur.selection[g.part].split('#')[1]}`:''}</small></h3><div className="grid">{g.products.map(p=>
       <button key={p.id} className={`card${p.allowed?'':' off'}`} aria-pressed={p.allowed} onClick={()=>toggle(p.id,!p.allowed)}>{p.thumb&&<img src={p.thumb} alt="" loading="lazy"/>}
         <span><b>{p.title}</b><small>{p.brand} · {eur(p.price)}/{p.unit}</small>{p.limit!=null&&<small style={{display:'block',color:p.delta>0?'#b3261e':'var(--muted)'}}>plafond {eur(p.limit)}{p.delta>0?` · +${eur(p.delta)}`:''}</small>}{p.extra&&<em className="tag">acima do plafond</em>}{!p.available&&<em className="tag">indisponível</em>}</span></button>)}</div></section>)}</>;
 }
-function Req({r,reload}){
-  const [note,setNote]=useState(r.adminNote||'');
-  const set=async p=>{await api(`/api/admin/requests/${r.id}`,{method:'PATCH',body:p});reload();};
-  return <div style={{borderTop:'1px solid var(--line)',padding:'12px 0'}}><div className="row"><span className={`pill${r.status==='novo'?' new':''}`}>{r.status}</span><small className="muted">{r.room||'geral'} · {new Date(r.createdAt).toLocaleString('pt-PT')}</small></div>
-    <p style={{margin:'8px 0'}}>{r.text}</p>
-    <div className="row"><select value={r.status} onChange={e=>set({status:e.target.value})}>{['novo','em análise','aprovado','recusado'].map(s=><option key={s}>{s}</option>)}</select><input type="text" style={{flex:1,minWidth:180}} value={note} onChange={e=>setNote(e.target.value)} onBlur={()=>note!==r.adminNote&&set({adminNote:note})} placeholder="Nota interna"/></div></div>;
+function ClientRequests({data,reload}){
+  const [filter,setFilter]=useState('');
+  const locations=[...new Set(data.requests.map(r=>r.room||'general'))];
+  const list=data.requests.filter(r=>!filter||(r.room||'general')===filter);
+  return <section className="box admin-requests" style={{marginTop:16}}>
+    <div className="request-history-head">
+      <h2>Pedidos de alteração ({list.length})</h2>
+      {locations.length>1&&<select aria-label="Filtrar pedidos por divisão" value={filter} onChange={e=>setFilter(e.target.value)}>
+        <option value="">Todas as divisões</option>
+        {locations.map(id=><option key={id} value={id}>{requestLocation({room:id},data.rooms,SHOWN)}</option>)}
+      </select>}
+    </div>
+    {list.length?list.map(r=><Req key={r.id} r={r} reload={reload} rooms={data.rooms}/>):<p className="muted">Sem pedidos.</p>}
+  </section>;
+}
+function Req({r,reload,rooms}){
+  const [note,setNote]=useState(r.adminNote||''),[error,setError]=useState('');
+  const set=async patch=>{
+    setError('');
+    try{await api('/api/admin/requests/'+r.id,{method:'PATCH',body:patch});await reload();}
+    catch(e){setError(e.message||'Não foi possível guardar a alteração.');}
+  };
+  const scene=SHOWN.find(v=>v.room===r.room&&v.id===r.scene);
+  const title=requestLocation(r,rooms,SHOWN);
+  return <article>
+    <div className="request-meta">
+      <span className={'pill'+(r.status==='novo'?' new':'')}>{r.status}</span>
+      <b>{title}</b>
+      <time dateTime={r.createdAt}>{new Date(r.createdAt).toLocaleString('pt-PT',{dateStyle:'short',timeStyle:'short'})}</time>
+      {scene&&<a href={'/'+encodeURIComponent(r.slug)+'#'+scene.id} target="_blank" rel="noopener noreferrer">Abrir vista ↗</a>}
+    </div>
+    <p className="request-text">{r.text}</p>
+    <div className="row">
+      <select aria-label={'Estado do pedido · '+title} value={r.status} onChange={e=>set({status:e.target.value})}>
+        {['novo','em análise','aprovado','recusado'].map(s=><option key={s}>{s}</option>)}
+      </select>
+      <input type="text" value={note} maxLength={2000} aria-label={'Nota interna · '+title}
+        onChange={e=>setNote(e.target.value)} onBlur={()=>note!==r.adminNote&&set({adminNote:note})} placeholder="Nota interna"/>
+    </div>
+    {error&&<p role="alert" className="err">{error}</p>}
+  </article>;
 }

@@ -2,21 +2,15 @@
   "suite": {
     "images": [
       "/pano/variants/suite/1.webp",
-      "/pano/variants/suite/2.webp"
+      "/pano/variants/suite/2.webp",
+      "/pano/variants/suite/floor-newcastle.webp"
     ],
     "parts": {
       "floor-dry": {
         "base": "junia-nat340",
         "renders": {
-          "floor-lagos": 1,
+          "floor-newcastle": 3,
           "floor-okera": 2
-        }
-      },
-      "interior-door": {
-        "base": "porta-turim-carvalho",
-        "renders": {
-          "porta-holanda-branca": 1,
-          "porta-viena-cinza": 2
         }
       },
       "wardrobe": {
@@ -31,13 +25,14 @@
   "sala": {
     "images": [
       "/pano/variants/sala/1.webp",
-      "/pano/variants/sala/2.webp"
+      "/pano/variants/sala/2.webp",
+      "/pano/variants/sala/floor-newcastle.webp"
     ],
     "parts": {
       "floor-dry": {
         "base": "junia-nat340",
         "renders": {
-          "floor-lagos": 1,
+          "floor-newcastle": 3,
           "floor-okera": 2
         }
       },
@@ -53,13 +48,14 @@
   "sala_jantar": {
     "images": [
       "/pano/variants/sala_jantar/1.webp",
-      "/pano/variants/sala_jantar/2.webp"
+      "/pano/variants/sala_jantar/2.webp",
+      "/pano/variants/sala_jantar/floor-newcastle.webp"
     ],
     "parts": {
       "floor-dry": {
         "base": "junia-nat340",
         "renders": {
-          "floor-lagos": 1,
+          "floor-newcastle": 3,
           "floor-okera": 2
         }
       }
@@ -68,13 +64,14 @@
   "sala_jantar_posicao2": {
     "images": [
       "/pano/variants/sala_jantar_posicao2/1.webp",
-      "/pano/variants/sala_jantar_posicao2/2.webp"
+      "/pano/variants/sala_jantar_posicao2/2.webp",
+      "/pano/variants/sala_jantar_posicao2/floor-newcastle.webp"
     ],
     "parts": {
       "floor-dry": {
         "base": "junia-nat340",
         "renders": {
-          "floor-lagos": 1,
+          "floor-newcastle": 3,
           "floor-okera": 2
         }
       }
@@ -83,13 +80,14 @@
   "sotao_chegada": {
     "images": [
       "/pano/variants/sotao_chegada/1.webp",
-      "/pano/variants/sotao_chegada/2.webp"
+      "/pano/variants/sotao_chegada/2.webp",
+      "/pano/variants/sotao_chegada/floor-newcastle.webp"
     ],
     "parts": {
       "floor-dry": {
         "base": "junia-nat340",
         "renders": {
-          "floor-lagos": 1,
+          "floor-newcastle": 3,
           "floor-okera": 2
         }
       }
@@ -98,13 +96,14 @@
   "sotao_bilhar": {
     "images": [
       "/pano/variants/sotao_bilhar/1.webp",
-      "/pano/variants/sotao_bilhar/2.webp"
+      "/pano/variants/sotao_bilhar/2.webp",
+      "/pano/variants/sotao_bilhar/floor-newcastle.webp"
     ],
     "parts": {
       "floor-dry": {
         "base": "junia-nat340",
         "renders": {
-          "floor-lagos": 1,
+          "floor-newcastle": 3,
           "floor-okera": 2
         }
       }

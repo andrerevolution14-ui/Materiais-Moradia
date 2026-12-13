@@ -13,13 +13,13 @@ await sharp('public/pano/hd/cozinha-natural-v4.webp')
   .webp({quality: 96, effort: 5}).toFile(panorama);
 await sharp(panorama).resize(1774,887).webp({quality: 90, effort: 5}).toFile('public/pano/cozinha-natural-v5.webp');
 execFileSync(process.execPath, ['scripts/texture-render.mjs', 'cozinha', 'sala/floor-dry', 'floor',
-  'junia-nat340', 'floor-lagos', 'floor-okera'], {
+  'junia-nat340', 'floor-newcastle', 'floor-okera'], {
   stdio: 'inherit',
   env: {...process.env, MASK: 'ia--sala--floor-dry',
     MASKHD: 'public/pano/details/cozinha-floor-mask-v5.png',
     // Lighting comes from the same restored photograph as the furniture,
     // including the contact shadows outside the new leg silhouettes.
-    BASEHD: panorama, TEXTURES: JSON.stringify({'floor-lagos': 'floor-lagos-lavado'}),
+    BASEHD: panorama,
     SUFFIX: '-natural-v5', ANGLE: '65', SIG: '3', FLOOR_ALBEDO: '0.36',
     FLOOR_LIGHT: '1.07,1,0.92', FLOOR_CONTACT: '1', QUALITY: '94', LAYER: '1'},
 });

@@ -37,6 +37,7 @@ export function project(view, w, h, yaw, pitch) {
 
 export default function Pano({source, version = 0, view: initial, target, locked = false, minFov = MIN_FOV, insetPanel = false, hotspots = [], onHotspot, labelFor, points = [], onPoint, className, children}) {
   const host = useRef(null), canvas = useRef(null), gl = useRef(null), view = useRef({yaw: 0, pitch: 0, fov: 100}), raf = useRef(0), anim = useRef(0), minF = useRef(minFov), lock = useRef(locked);
+  const maxF = useRef(118);
   minF.current = minFov; lock.current = locked;
   const [, tick] = useState(0), [size, setSize] = useState([1, 1]), [contextVersion, setContextVersion] = useState(0), [renderError, setRenderError] = useState('');
   const redraw = () => { cancelAnimationFrame(raf.current); raf.current = requestAnimationFrame(() => { draw(); tick(n => n + 1); }); };
@@ -98,10 +99,10 @@ export default function Pano({source, version = 0, view: initial, target, locked
       g.uniform2f(g.u.ts, source.width || source.naturalWidth, source.height || source.naturalHeight); setRenderError(''); redraw();
     } catch (e) { setRenderError(e.message); }
   }, [source, version, contextVersion]);
-  useEffect(() => { if (initial) { view.current = {...initial}; redraw(); } }, [initial]);
+  useEffect(() => { if (initial) { maxF.current=118; view.current = {...initial}; redraw(); } }, [initial]);
 
-  /* target: {yaw, pitch, inset: {right, bottom}} — a câmara roda suavemente até o componente ficar ao centro da parte visível
-     do ecrã (descontando o painel aberto à direita ou em baixo), sem mudar o zoom. Arrastar ou rodar a roda interrompe. */
+  /* Normalmente a câmara só roda. Elementos que ocupam toda a altura
+     podem definir fit para enquadrar o conjunto no espaço disponível. */
   useEffect(() => {
     const c = canvas.current; if (!target || !c) return;
     const r = host.current.getBoundingClientRect(), W = r.width || 1, H = r.height || 1;
@@ -111,10 +112,14 @@ export default function Pano({source, version = 0, view: initial, target, locked
     const top = host.current.parentElement?.querySelector('.topbar')?.getBoundingClientRect();
     const ti = top ? Math.max(0, top.bottom - r.top) + 12 : 0;
     const bi = (inset.bottom || 0) + 68;
-    const vw = Math.max(W * 0.3, W - ri), vh = Math.max(H * 0.3, H - bi), k = Math.min(1, W / H / 1.4473684);
-    // Só roda até o elemento ficar ao centro da parte visível; o zoom (campo de visão) fica como está.
+    const k = Math.min(1, W / H / 1.4473684);
     const fov = view.current.fov, tx = Math.tan(fov * Math.PI / 360) * k, ty = tx * H / W;
-    const to = {yaw: target.yaw + Math.atan(ri / W * tx), pitch: clamp(target.pitch - Math.atan((bi - ti) / H * ty), -1.3, 1.3), fov};
+    // Ao editar o chão com o painel inferior, manter a zona entre as peças à vista.
+    const minPitch = target.scene === 'wc_social' && target.part === 'floor-wet' && inset.bottom ? -1.5 : -1.3;
+    const pitchOffset = Math.atan((bi - ti) / H * ty);
+    const to = target.fit ? target.fit(W,H,ri) : {yaw: target.yaw + Math.atan(ri / W * tx), pitch: clamp(target.pitch - pitchOffset, minPitch, 1.3), fov};
+    // On wide screens allow the user to zoom back out to the fitted view.
+    maxF.current = Math.max(118, to.fov);
     const from = {...view.current}, dy = wrap(to.yaw - from.yaw), t0 = performance.now(), D = matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 700;
     const step = now => {
       const e = Math.min(1, (now - t0) / D), s = e < 0.5 ? 4 * e * e * e : 1 - (-2 * e + 2) ** 3 / 2;
@@ -129,8 +134,8 @@ export default function Pano({source, version = 0, view: initial, target, locked
   /* Arrastar para olhar, roda e pinça para aproximar, setas no teclado. */
   useEffect(() => {
     const el = canvas.current, pts = new Map(); let last = null, pinch = null;
-    const look = (dx, dy) => { if (lock.current) return; const v = view.current, k = v.fov / 100 * 0.005; v.yaw = wrap(v.yaw - dx * k); v.pitch = clamp(v.pitch + dy * k, -1.3, 1.3); redraw(); };
-    const zoom = f => { if (lock.current) return; const v = view.current; v.fov = clamp(v.fov * f, minF.current, 118); redraw(); };
+    const look = (dx, dy) => { if (lock.current) return; const v = view.current, k = v.fov / 100 * 0.005; v.yaw = wrap(v.yaw - dx * k); v.pitch = clamp(v.pitch + dy * k, Math.min(-1.3,v.pitch), 1.3); redraw(); };
+    const zoom = f => { if (lock.current) return; const v = view.current; v.fov = clamp(v.fov * f, minF.current, maxF.current); redraw(); };
     const down = e => { cancelAnimationFrame(anim.current); el.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); last = [e.clientX, e.clientY]; if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = Math.hypot(a[0] - b[0], a[1] - b[1]); } };
     const move = e => {
       if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, [e.clientX, e.clientY]);
@@ -145,7 +150,7 @@ export default function Pano({source, version = 0, view: initial, target, locked
   }, []);
 
   const [w, h] = size;
-  const changeZoom = factor => { cancelAnimationFrame(anim.current); view.current.fov = clamp(view.current.fov * factor, minF.current, 118); redraw(); };
+  const changeZoom = factor => { cancelAnimationFrame(anim.current); view.current.fov = clamp(view.current.fov * factor, minF.current, maxF.current); redraw(); };
   const reset = () => { cancelAnimationFrame(anim.current); view.current = {...initial, fov: 118}; redraw(); };
   return <div ref={host} className={'pano ' + (className || '')}>
     <canvas ref={canvas} tabIndex={0} aria-label="Vista 360°: arraste para olhar em redor" data-panorama-width={source?.width || source?.naturalWidth || 0}/>
@@ -153,11 +158,11 @@ export default function Pano({source, version = 0, view: initial, target, locked
     <div className={'pano-controls' + (insetPanel ? ' panel-open' : '')} role="group" aria-label="Controlos da vista">
       <button onClick={reset} aria-label="Voltar à vista geral">Vista geral</button>
       <span className="control-divider"/>
-      <button onClick={() => changeZoom(1.12)} disabled={view.current.fov >= 117.9} aria-label="Afastar">−</button>
+      <button onClick={() => changeZoom(1.12)} disabled={view.current.fov >= maxF.current-.1} aria-label="Afastar">−</button>
       <button onClick={() => changeZoom(1 / 1.12)} disabled={view.current.fov <= minFov + .1} aria-label="Aproximar">+</button>
     </div>
     <div className="hotspots">{hotspots.map(s => { const p = project(view.current, w, h, s.yaw, s.pitch); return p && <button key={s.target} className="hotspot" style={{left: p.x, top: p.y}} onClick={() => onHotspot?.(s.target)} aria-label={labelFor?.(s.target) || 'Ir'}><i/><span>{labelFor?.(s.target)}</span></button>; })}</div>
-    <div className="hotspots">{points.map(s => { const p = project(view.current, w, h, s.yaw, s.pitch); return p && <button key={s.key} className={'matpoint' + (s.active ? ' on' : '')} style={{left: p.x, top: p.y}} onClick={() => onPoint?.(s.key)} aria-label={s.label}><i style={{background: s.color || undefined}}/><span>{s.label}</span></button>; })}</div>
+    <div className="hotspots">{points.map(s => { const p = project(view.current, w, h, s.yaw, s.pitch); return p && <button key={s.key} data-part={s.key} className={'matpoint' + (s.active ? ' on' : '')} style={{left: p.x, top: p.y}} onClick={() => onPoint?.(s.key)} aria-label={s.label}><i style={{background: s.color || undefined}}/><span>{s.label}</span></button>; })}</div>
     {children}
   </div>;
 }
