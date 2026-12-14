@@ -2,6 +2,7 @@
 import {useCallback,useEffect,useState} from 'react';
 import {requestLocation} from '../lib/changeRequests';
 import {SHOWN} from '../lib/scenes';
+import OriginalSample from './OriginalSample';
 const api=async(url,opt)=>{const r=await fetch(url,{cache:'no-store',...opt,headers:{'content-type':'application/json'},body:opt?.body&&JSON.stringify(opt.body)});const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(j.error||'Erro'),{status:r.status});return j;};
 const eur=n=>n==null?'—':n.toLocaleString('pt-PT',{style:'currency',currency:'EUR'});
 
@@ -47,6 +48,7 @@ function Detail({slug}){
     <div className="tabs" style={{margin:'20px 0'}}>{d.rooms.map(r=><button key={r.id} aria-pressed={r.id===cur.id} onClick={()=>setRoom(r.id)}>{r.label}</button>)}</div>
     <p className="muted">Catálogo do cliente: ative os materiais que ele pode ver. Os preços só aparecem aqui. Os materiais acima do plafond unitário aparecem marcados (extra de obra).</p>
     {cur.groups.map(g=><section className="group" key={g.part}><h3>{g.label}<small>selecionado: {g.products.find(p=>p.id===(cur.selection[g.part]||'').split('#')[0])?.title||g.previousProduct?.title||'—'}{(cur.selection[g.part]||'').includes('#')?` #${cur.selection[g.part].split('#')[1]}`:''}</small></h3><div className="grid">{g.products.map(p=>
+      p.sample ? <div className="card" key={p.id}><OriginalSample sample={p.sample}/><span><b>{p.title}</b><small>Original da visita</small></span></div> :
       <button key={p.id} className={`card${p.allowed?'':' off'}`} aria-pressed={p.allowed} onClick={()=>toggle(p.id,!p.allowed)}>{p.thumb&&<img src={p.thumb} alt="" loading="lazy"/>}
         <span><b>{p.title}</b><small>{p.brand} · {eur(p.price)}/{p.unit}</small>{p.limit!=null&&<small style={{display:'block',color:p.delta>0?'#b3261e':'var(--muted)'}}>plafond {eur(p.limit)}{p.delta>0?` · +${eur(p.delta)}`:''}</small>}{p.extra&&<em className="tag">acima do plafond</em>}{!p.available&&<em className="tag">indisponível</em>}</span></button>)}</div></section>)}</>;
 }

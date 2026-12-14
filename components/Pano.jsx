@@ -28,7 +28,15 @@ const MIN_FOV = 80;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 
-export default function Pano({source, version = 0, view: initial, target, locked = false, minFov = MIN_FOV, insetPanel = false, hotspots = [], onHotspot, labelFor, points = [], onPoint, className, children}) {
+export default function Pano({source, version = 0, view: initial, target, locked = false, minFov = MIN_FOV, insetPanel = false, hotspots = [], onHotspot, labelFor, points = [], onPoint, className, children, exportName}) {
+  const ready = !!source;
+  const [exporting,setExporting] = useState(false), [exportError,setExportError] = useState(false);
+  const [photo,setPhoto] = useState(null), preview = useRef(null);
+  useEffect(() => {
+    if (!photo) return;
+    preview.current.showModal();
+    return () => URL.revokeObjectURL(photo.url);
+  }, [photo]);
   const host = useRef(null), canvas = useRef(null), gl = useRef(null), view = useRef({yaw: 0, pitch: 0, fov: 100}), raf = useRef(0), anim = useRef(0), minF = useRef(minFov), lock = useRef(locked);
   const maxF = useRef(118);
   minF.current = minFov; lock.current = locked;
@@ -87,22 +95,24 @@ export default function Pano({source, version = 0, view: initial, target, locked
 
   useEffect(() => {
     const g = gl.current; if (!g || g.isContextLost()) return;
-    if (!source) { g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, 1, 1, 0, g.RGBA, g.UNSIGNED_BYTE, new Uint8Array([18, 18, 18, 255])); g.uniform2f(g.u.ts, 1, 1); redraw(); return; }
+    // Keep the previous frame behind the loading veil until the new room is ready.
+    if (!source) return;
     try {
       g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, source);
       if (g.getError() !== g.NO_ERROR) throw new Error('A imagem excede a memória disponível. Volte a abrir a vista.');
       g.uniform2f(g.u.ts, source.width || source.naturalWidth, source.height || source.naturalHeight); setRenderError(''); redraw();
     } catch (e) { setRenderError(e.message); }
   }, [source, version, contextVersion]);
-  useEffect(() => { if (initial) { maxF.current=118; view.current = {...initial}; redraw(); } }, [initial]);
+  useEffect(() => { if (initial && ready) { maxF.current=118; view.current = {...initial}; redraw(); } }, [initial,ready]);
 
   /* Normalmente a câmara só roda. Elementos que ocupam toda a altura
      podem definir fit para enquadrar o conjunto no espaço disponível. */
   useEffect(() => {
-    const c = canvas.current; if (!target || !c) return;
+    const c = canvas.current; if (!target || !c || !ready) return;
     const r = host.current.getBoundingClientRect(), W = r.width || 1, H = r.height || 1;
     const drawer = host.current.parentElement?.querySelector('.drawer')?.getBoundingClientRect();
-    const inset = drawer ? (drawer.width < W * .7 ? {right: r.right - drawer.left} : {bottom: r.bottom - drawer.top}) : {};
+    const inset = drawer && drawer.left < r.right && drawer.top < r.bottom
+      ? (drawer.width < W * .7 ? {right: r.right - drawer.left} : {bottom: r.bottom - drawer.top}) : {};
     const ri = inset.right || 0;
     const top = host.current.parentElement?.querySelector('.topbar')?.getBoundingClientRect();
     const ti = top ? Math.max(0, top.bottom - r.top) + 12 : 0;
@@ -124,7 +134,7 @@ export default function Pano({source, version = 0, view: initial, target, locked
     };
     cancelAnimationFrame(anim.current); anim.current = requestAnimationFrame(step);
     return () => cancelAnimationFrame(anim.current);
-  }, [target, size[0], size[1]]);
+  }, [target, ready, size[0], size[1]]);
 
   /* Arrastar para olhar, roda e pinça para aproximar, setas no teclado. */
   useEffect(() => {
@@ -146,10 +156,36 @@ export default function Pano({source, version = 0, view: initial, target, locked
 
   const [w, h] = size;
   const changeZoom = factor => { cancelAnimationFrame(anim.current); view.current.fov = clamp(view.current.fov * factor, minF.current, maxF.current); redraw(); };
-  const reset = () => { cancelAnimationFrame(anim.current); view.current = {...initial, fov: 118}; redraw(); };
+  const reset = () => { cancelAnimationFrame(anim.current); maxF.current=118; view.current = {...initial}; redraw(); };
+  function downloadView() {
+    if (!gl.current || !ready || !exportName || exporting) return;
+    setExporting(true); setExportError(false);
+    // Draw and copy in the same frame. The WebGL context can discard its
+    // back buffer after presentation and never needs to retain extra copies.
+    try {
+      draw();
+      canvas.current.toBlob(blob => {
+        setExporting(false);
+        if (!blob) { setExportError(true); return; }
+        setPhoto({url:URL.createObjectURL(blob), name:exportName+'.jpg'});
+      },'image/jpeg',.96);
+    } catch { setExportError(true); setExporting(false); }
+  }
   return <div ref={host} className={'pano ' + (className || '')}>
     <canvas ref={canvas} tabIndex={0} aria-label="Vista 360°: arraste para olhar em redor" data-panorama-width={source?.width || source?.naturalWidth || 0}/>
     {renderError && <div className="pano-error" role="alert">{renderError}</div>}
+    {exportName && !renderError && <button className="download-view" disabled={exporting} onClick={downloadView}>
+      {exportError ? 'Tentar novamente' : exporting ? 'A preparar…' : 'Guardar imagem'}
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>
+    </button>}
+    {photo && <dialog ref={preview} className="view-photo" aria-label="Imagem da visita"
+      onClose={()=>setPhoto(null)} onKeyDown={e=>e.stopPropagation()}>
+      <img src={photo.url} alt="Enquadramento da divisão sem controlos"/>
+      <div>
+        <button onClick={()=>preview.current.close()}>Voltar à visita</button>
+        <a className="btn" href={photo.url} download={photo.name}>Descarregar JPG</a>
+      </div>
+    </dialog>}
     <div className={'pano-controls' + (insetPanel ? ' panel-open' : '')} role="group" aria-label="Controlos da vista">
       <button onClick={reset} aria-label="Voltar à vista geral">Vista geral</button>
       <span className="control-divider"/>

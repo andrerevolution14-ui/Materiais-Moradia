@@ -1,11 +1,41 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import sharp from 'sharp';
 import {plasterScene,shadePlaster} from '../lib/plaster.js';
 import {bathroomLayers,bathroomPoint} from '../lib/suiteBathroom.js';
 import {plasterMask} from './plaster-mask.mjs';
 
 const read=file=>JSON.parse(readFileSync('data/'+file+'.json'));
+test('kitchen ceiling meets the cabinets through the glass and keeps the five lights clear',async()=>{
+  const mask=read('ia-variants').cozinha['cabinet-front'].mask;
+  const front=await sharp('public/pano/masks/cozinha/'+mask+'.png')
+    .extractChannel(0).raw().toBuffer();
+  const ceiling=await plasterMask('cozinha',5760);
+  // HD landmarks on the pendant, relative to the same crop as the generator.
+  const coverage=(x,y)=>[ceiling(x+1520,y+660),front[(y+660)*5760+x+1520]];
+  for(const [x,y] of [[789,85],[866,85],[924,358],[961,363],[958,391],[990,408],[1019,410],[1020,422],[1140,406]]){
+    const [white,cabinet]=coverage(x,y);
+    assert.ok(white>220 && cabinet===0,'ceiling at '+[x,y]);
+  }
+  for(const [x,y] of [[832,58],[833,252],[758,353],[907,369],[976,382],[888,301],
+    [647,353],[952,244],[1068,393],[876,445],[686,475]]){
+    assert.ok(coverage(x,y).every(v=>v<15),'lamp at '+[x,y]);
+  }
+  // One plaster pixel covers 2×2 front pixels. Sample the join itself
+  // below the brass arm, which is deliberately absent from both masks.
+  for(const [x,join] of [[190,334],[350,326],[504,330],[554,334],[944,402],
+    [958,406],[990,414],[1158,424],[1178,420],[1364,382],[1780,332]]){
+    for(let y=join-12;y<=join+12;y+=2){
+      const [white,c]=coverage(x,y);
+      const cabinet=(c+coverage(x+1,y)[1]+coverage(x,y+1)[1]+coverage(x+1,y+1)[1])/4;
+      assert.ok(Math.abs(white+cabinet-255)<32,'continuous boundary at '+[x,y]);
+      if(y===join-12)assert.ok(white>240);
+      if(y===join+12)assert.ok(cabinet>240);
+    }
+  }
+});
+
 test('paint cannot be selected in any room, including previously configurable ceilings',()=>{
   const rooms=read('rooms').rooms, scope=read('scope'), products=read('room-products');
   const paints=new Set(read('products').filter(p=>p.part==='wall-paint').map(p=>p.id));

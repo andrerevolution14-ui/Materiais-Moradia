@@ -12,6 +12,8 @@ Na raiz do projeto, `node scripts/kitchen-grout.mjs` aplica as texturas à refer
 
 Para as bancadas, `node scripts/kitchen-worktop.mjs` prepara as nove amostras e as seis novas variantes, incluindo a chapa Et Marquina e cinco simulações. Um recorte protege os acessórios originais. Outro permite que o revestimento selecionado desenhe os seus próprios acessórios por cima da bancada. O ficheiro `data/ia-variants.json` liga cada acabamento à sua imagem. O navegador aplica o lava-loiça e a torneira a seguir à cerâmica.
 
+A parede preta da vista inicial define a posição da luz, a profundidade dos dois lados do nicho e o encontro com a bancada. Todas as cerâmicas partilham esse recorte, incluindo os acabamentos de sessões antigas. O gerador de bancadas também prolonga as superfícies Branco mate, Amazona e Calacatta por baixo do vaso e da tábua. O configurador usa estas três variantes apenas com a cerâmica escolhida e mantém as fotografias de origem na vista inicial.
+
 Para validar os ficheiros, executar `node --test tests/kitchen-ceramic.test.mjs`.
 
 ## Instruções usadas no gerador de imagens

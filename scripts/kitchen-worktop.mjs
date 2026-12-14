@@ -2,7 +2,7 @@
 // Run from the repository root with node scripts/kitchen-worktop.mjs.
 import sharp from 'sharp';
 import {readFileSync,writeFileSync} from 'node:fs';
-import {crop,saveLayer,saveMask} from './kitchen-tile-reveal.mjs';
+import {crop,counterY,saveLayer,saveMask} from './kitchen-tile-reveal.mjs';
 
 const file='data/ia-variants.json';
 const read=name=>JSON.parse(readFileSync('data/'+name+'.json','utf8'));
@@ -19,7 +19,10 @@ const mix=(a,b,t)=>a+(b-a)*t;
 // Work in HD crop coordinates. The original accessories are slightly lower
 // than their ceramic counterparts. In that case protect their silhouettes.
 // With a selected wall, its own contact shadows are drawn over the stock.
-const plane='M58 269 L64 265 L137 247 L267 254 L440 268 L624 282 L790 288 L963 292 L1002 344 V361 '+
+// Extend the hidden edge behind the return. When both antialiased edges
+// merely abut, the original dark photograph bleeds through the join.
+const plane=withWall=>(withWall ? 'M58 266 L71 260 ' : 'M58 269 L64 265 ')+
+  'L137 247 L267 254 L440 268 L624 282 L790 288 L963 292 L1002 344 V361 '+
   'C800 356 607 352 426 333 Q221 312 58 281 Z';
 const objects='M111 240 H172 L168 249 Q167 261 153 261 H128 Q115 260 115 251 Z '+
   'M251 242 H288 L287 264 Q287 272 270 271 Q254 271 254 266 Z '+
@@ -28,7 +31,7 @@ const objects='M111 240 H172 L168 249 Q167 261 153 261 H128 Q115 260 115 251 Z '
 const basin='M487 316 L555 286 L728 294 L700 331Z';
 async function silhouette(withWall) {
   const shape='<svg xmlns="http://www.w3.org/2000/svg" width="'+width+'" height="'+height+'">'+
-    '<path d="'+plane+'" fill="white"/><path d="'+basin+(withWall?'':objects)+'" fill="black"/></svg>';
+    '<path d="'+plane(withWall)+'" fill="white"/><path d="'+basin+(withWall?'':objects)+'" fill="black"/></svg>';
   // Use luminance, with the transparent exterior flattened to black.
   return sharp(Buffer.from(shape)).flatten({background:'black'}).extractChannel(0).raw().toBuffer();
 }
@@ -115,12 +118,43 @@ for(const [id,finish] of Object.entries(finishes)){
   }
   await sharp(swatch,{raw:{width:w,height:h,channels:3}}).webp({quality:95}).toFile(preview(id));
 }
-// Existing choices keep their renders. Give them the same scale of sample.
+// In the first three photographs the marble wall extends onto the counter
+// behind the plant and board. Expose the counter up to the new ceramic edge
+// by projecting the clear material just in front of those objects. Keep
+// the original photographs for the unchanged marble and for future builds.
+async function extendBackEdge(id) {
+  const file='worktop--'+id;
+  const src=await sharp('public/pano/hd/ia/cozinha/'+file+'.webp').extract(crop).removeAlpha().raw().toBuffer();
+  const dst=Buffer.from(src);
+  for(let x=58;x<552;x++){
+    const back=counterY(x);
+    // Sample rows clear of the old objects, stopping before the front bevel.
+    const start=267+2*clamp((x-62)/55)+8*clamp((x-165)/94)+
+      3*clamp((x-282)/70)+7*clamp((x-429)/105);
+    const fade=clamp((x-61)/16)*clamp((547-x)/72);
+    for(let y=Math.floor(back)-5;y<start+4;y++){
+      const depth=Math.max(0,y-back);
+      const v=start+Math.abs(y-start)*.28;
+      const weight=fade*clamp((start+4-y)/6);
+      const shade=1-.23*falloff(depth/4)-.16*falloff((x-128)/65)*falloff(depth/16);
+      for(let c=0;c<3;c++){
+        const i=3*(y*width+x)+c,j=3*(Math.floor(v)*width+x)+c;
+        const material=mix(src[j],src[j+3*width],v-Math.floor(v));
+        dst[i]=byte(mix(src[i],material*shade,weight));
+      }
+    }
+  }
+  const name=file+'-nicho';
+  await saveLayer(dst,null,maskName,name);
+  return '/pano/ia/cozinha/'+name+'.webp';
+}
+const wallImages={};
 for(const [id,rect] of Object.entries({
   'kitchen-17521245':[550,1100,570,254],
   'kitchen-92014042':[608,1110,574,184],
   'kitchen-silestone-calacatta':[170,726,1140,532],
 })){
+  wallImages[id]=await extendBackEdge(id);
   const [left,top,width,height]=rect;
   await sharp(source(id)).extract({left,top,width,height}).resize(360,168).webp({quality:95}).toFile(preview(id));
 }
@@ -136,4 +170,5 @@ for(const id of options){
   counter.masks[id]=maskName;
 }
 counter.wallMask=maskName+'-wall';
+counter.wallImages=wallImages;
 writeFileSync(file,text.replace(original,format(kitchen)));

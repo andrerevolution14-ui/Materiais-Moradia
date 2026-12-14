@@ -29,7 +29,12 @@
     "bancada-verde": "ia--worktop-stone-v1",
     "bancada-nogueira": "ia--worktop-stone-v1"
    },
-   "wallMask": "ia--worktop-stone-v1-wall"
+   "wallMask": "ia--worktop-stone-v1-wall",
+   "wallImages": {
+    "kitchen-17521245": "/pano/ia/cozinha/worktop--kitchen-17521245-nicho.webp",
+    "kitchen-92014042": "/pano/ia/cozinha/worktop--kitchen-92014042-nicho.webp",
+    "kitchen-silestone-calacatta": "/pano/ia/cozinha/worktop--kitchen-silestone-calacatta-nicho.webp"
+   }
   },
   "wall-tile": {
    "mask": "ia--wall-tile-fiada-v1",

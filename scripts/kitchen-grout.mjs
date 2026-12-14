@@ -2,7 +2,7 @@
 // Run from the project root: node scripts/kitchen-grout.mjs
 import {readFileSync, writeFileSync} from 'node:fs';
 import sharp from 'sharp';
-import {crop, projectNiche, cleanTapMask, saveLayer} from './kitchen-tile-reveal.mjs';
+import {crop, projectNiche, tileTop, cleanTapMask, saveLayer} from './kitchen-tile-reveal.mjs';
 
 const manifest = 'data/ia-variants.json';
 const content = readFileSync(manifest, 'utf8');
@@ -12,6 +12,8 @@ const wall = kitchen['wall-tile'];
 const width = 2112, height = 744;
 const source = await sharp('scripts/variants/cozinha-ceramica/referencia.png')
   .removeAlpha().raw().toBuffer();
+const panorama = await sharp('public/pano/hd/cozinha-natural-v5-modulos.webp')
+  .extract(crop).removeAlpha().raw().toBuffer();
 if (source.length !== width*height*3) throw new Error('Unexpected kitchen reference dimensions');
 
 const clamp = (x, max=1) => Math.min(max, Math.max(0, x));
@@ -32,6 +34,13 @@ const silhouettes = `<svg width="2112" height="744" xmlns="http://www.w3.org/200
  <path d="M1818 378H1849L1847 397Q1861 397 1852 405V434C1852 446 1876 443 1876 474L1877 601Q1877 622 1835 623Q1790 623 1790 604L1791 472C1791 443 1816 445 1816 434V405Q1807 397 1820 397Z"/>
 </g></svg>`;
 const objects = await sharp(Buffer.from(silhouettes)).blur(.85).extractChannel(3).raw().toBuffer();
+// Keep the same leaf cutout for the surface pigment and the light on the return.
+for (let y=295;y<=471;y++) for (let x=171;x<=444;x++) {
+  const p=index(x,y),i=p*3;
+  const [r,g,b]=[source[i],source[i+1],source[i+2]];
+  const leaf=Math.max(smooth((g-r*.87+4)/12)*smooth((g-b-12)/17),smooth((g-b-.31*r-7)/14),smooth((77-g)/25));
+  objects[p]=Math.max(objects[p],byte(255*leaf));
+}
 
 // The mixer is a separate selectable layer. Continue the same stone and
 // vertical joint behind its spout, sampling unobstructed parts of this face.
@@ -88,9 +97,7 @@ async function slabMaterial(kind) {
   if(kind==='dark') {
     // Sample the original black/gold stone in panorama coordinates. The
     // clear centre of the wall supplies stone behind the old accessories.
-    const stone=await sharp('public/pano/hd/cozinha-natural-v5-modulos.webp')
-      .extract(crop).removeAlpha().raw().toBuffer();
-    const at=(x,y,c)=>stone[3*(Math.round(y)*crop.width+Math.round(x))+c];
+    const at=(x,y,c)=>panorama[3*(Math.round(y)*crop.width+Math.round(x))+c];
     return (x,d,light,spec)=>{
       const u=(x-289)/1653;
       const X=141+820*u;
@@ -152,17 +159,12 @@ async function render(id) {
     const tx=single
       ? (column*301%(info.width-span-28)) + Math.floor((column%3 ? u : 1-u)*(span+2))
       : column%cells*cell+7+Math.floor(u*(cell-14));
-    const top=x<289 ? 138+(x-117)*36/172 : x>1942 ? 154-(x-1942)*.84 :
-      154+20*((1942-x)/1653)**1.65;
+    const top=tileTop(x);
     const rear=x>=289 && x<=1942;
     const grout=Math.min(...backJoints.map(j=>Math.abs(x-j)));
     for(let y=Math.floor(top)-2;y<=682;y++) {
       const p=index(x,y), i=p*3;
-      let object=objects[p]/255;
-      if (x>=171 && x<=444 && y>=295 && y<=471) {
-        const [r,g,b]=[source[i],source[i+1],source[i+2]];
-        object=Math.max(object,smooth((g-r*.87+4)/12)*smooth((g-b-12)/17),smooth((g-b-.31*r-7)/14),smooth((77-g)/25));
-      }
+      const object=objects[p]/255;
       const d=y-top, exposure=smooth((d+1)/4)*(1-object);
       if(slab) {
         if(exposure>0) {
@@ -211,7 +213,7 @@ for (const id of ids) {
   wall.images[id]='/pano/ia/cozinha/'+name+'.webp';
   if(slabsOnly && !finishes[id].slab)continue;
   const image=await render(id);
-  const {rgb,mask}=projectNiche(image);
+  const {rgb,mask}=projectNiche(image,panorama,objects);
   await saveLayer(rgb,id===ids[0] ? mask : null,wall.mask,name);
   const sample=finishes[id].slab ? {left:1068,top:180,width:618,height:254} : {left:905,top:170,width:414,height:263};
   await sharp(image,{raw:{width,height,channels:3}})

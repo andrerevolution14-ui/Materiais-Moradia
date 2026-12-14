@@ -5,9 +5,15 @@ import sharp from 'sharp';
 export const crop={left:2500,top:1320,width:1050,height:370};
 const hd={width:5760,height:2880};
 const cabinet=[[57,67],[86,67],[154,65.4],[260,62.3],[400,59.4],[570,56],[730,54.2],[890,53.6],[961,53.4],[994,48]];
-const counter=[[57,269],[107,265.6],[151,261.85],[216,263],[251,264.15],[303,266.4],[432,274.4],[550,281],[650,286.7],[748,289],[824,291.5],[963,293.8],[994,336]];
-const columns=[[57,118],[151,289],[303,610],[498,1001],[727,1462],[844,1698],[884,1778],[889,1791],[934,1877],[963,1942],[994,1999]];
+// The black marble in the original panorama fixes the depth. Use the same
+// light strip, two inner corners and counter line irrespective of finish.
+const led=[[58,82],[73,79.7],[136,80],[190,79],[260,76.4],[340,75.6],[445,73],[563,70.7],[700,68.4],[830,68],[964,67.5],[994,65]];
+const counter=[[57,269],[71,263],[95,257.6],[136,249.6],[176,251],[250,258],[303,261],[432,271.5],[550,280],[650,286],[748,291.5],[824,293.3],[964,295],[994,336]];
+const columns=[[57,118],[136,289],[212,441],[256,513],[290,587],[303,610],[333,672],[425,857],[498,1001],[727,1462],[844,1698],[884,1778],[889,1791],[934,1877],[964,1942],[994,1999]];
+// Registration points in the source render, independent of the new LED.
 const lip=[[118,138],[421,129],[920,118],[1116,113],[1463,110],[1855,107],[1999,105]];
+export const tileTop=x=>x<289 ? 138+(x-117)*36/172 : x>1942 ? 154-(x-1942)*.84 :
+  154+20*((1942-x)/1653)**1.65;
 const sill=[[118,551],[289,521],[481,532],[660,540],[890,553],[1010,558],[1200,563],[1440,570],[1520,574],[1600,586],[1783,590],[1942,593],[1999,677]];
 
 // Keep the visible feet of the accessories over any independent worktop.
@@ -25,27 +31,61 @@ function at(points,x) {
   const [a,y]=points[i-1],[b,z]=points[i];
   return y+(z-y)*(x-a)/(b-a);
 }
+export const counterY=x=>at(counter,x);
 const clamp=v=>Math.min(1,Math.max(0,v));
 const mix=(a,b,t)=>a+(b-a)*t;
-function sample(image,x,y,c){
-  const u=Math.floor(x),v=Math.floor(y),i=3*(v*2112+u)+c, j=i+3*2112;
-  return mix(mix(image[i],image[i+3],x-u),mix(image[j],image[j+3],x-u),y-v);
+function sample(image,x,y,c,channels=3){
+  const u=Math.floor(x),v=Math.floor(y),i=channels*(v*2112+u)+c, j=i+channels*2112;
+  return mix(mix(image[i],image[i+channels],x-u),mix(image[j],image[j+channels],x-u),y-v);
 }
 
-export function projectNiche(image) {
+const bell=t=>Math.exp(-t*t);
+const smooth=t=>clamp(t)**2*(3-2*clamp(t));
+
+// Model the front edge reflecting the LED, its triangular pool of light
+// on the left return and soft occlusion where each plane turns away.
+function reveal(x,d,h) {
+  const left=x<136, right=x>=964;
+  const corner=Math.min(Math.abs(x-136),Math.abs(x-964));
+  const rim=71-h*.012;
+  const edge=x-rim;
+  const light=left ? smooth((d-(136-x)*.47+3)/6)*bell((136-x)/54)*bell(d/58) : 0;
+  let shade=1-.16*bell(corner/3)-.08*bell(corner/19);
+  if(left) shade*=.78+.12*smooth((x-70)/66)+.22*light;
+  if(right) shade*=.74+.12*bell((x-966)/7);
+  if(edge<0) shade*=.76+.15*bell(edge/4);
+  const glint=(.32*bell(edge/1.35)+.14*bell(edge/4))*(.56+.44*bell((h-167)/50))
+    +.08*bell((x-966)/1.45);
+  const glow=.32*light+glint;
+  return {shade,glow};
+}
+
+export function projectNiche(image,panorama,objects) {
   const mask=Buffer.alloc(crop.width*crop.height),rgb=Buffer.alloc(3*mask.length);
   for(let x=53;x<999;x++){
-    const sx=at(columns,x),front=at(cabinet,x),bottom=at(counter,x);
-    const top=at(lip,sx),base=at(sill,sx);
+    const sx=at(columns,x),front=at(cabinet,x),bottom=counterY(x);
+    const strip=at(led,x);
+    const top=tileTop(sx)+7,base=at(sill,sx);
     const foot=feet.find(f=>sx>=f[0][0] && sx<=f.at(-1)[0]);
     const edge=foot ? Math.max(at(foot,sx),base) : base;
-    const axis=(base-top)/(bottom-front);
-    const drop=foot && sx<352 ? .28 : .5;
+    const origin=at(lip,sx);
+    const align=smooth((x-210)/86)*smooth((955-x)/60);
+    // Keep the mapping monotone right below the light. The first 25 px
+    // absorb the difference in overhang between the two cameras.
+    const join=25;
+    const depth=bottom-strip;
+    const anchor=mix(top+(base-top)*join/depth,
+      origin+(base-origin)*(strip+join-front)/(bottom-front),align);
+    const drop=foot && sx<352 ? .43 : .5;
     const end=bottom+(edge-base)*drop;
     const side=clamp(x-57.25)*clamp(994-x);
     for(let y=Math.floor(front)-5;y<=Math.ceil(end)+6;y++){
       const p=y*crop.width+x;
-      const sy=y>bottom ? base+(y-bottom)/drop : top+axis*(y-front);
+      const d=y-strip,h=bottom-y;
+      // Keep the slabs' original vein scale and the chopping board in place.
+      // Blend into the surveyed edges only in the overhang and base zones.
+      const sy=y>bottom ? base+(y-bottom)/drop : d<join ? mix(top,anchor,clamp(d/join)) :
+        mix(anchor,base,(d-join)/(depth-join));
       // Soft contact darkening below the objects is composited over each
       // worktop. Bleed wall colour outside the matte for filtered previews.
       const distance=y-end;
@@ -53,12 +93,22 @@ export function projectNiche(image) {
       const shadow=foot && edge>base+1 ? .4*Math.exp(-Math.max(0,distance)/1.45) : 0;
       const a=wall+(1-wall)*shadow;
       mask[p]=Math.round(255*side*clamp(y-front+1.12)*a);
-      const v=Math.min(edge-.8,Math.max(top,sy));
+      const v=Math.min(edge-.8,sy);
+      const surface=1-sample(objects,sx,v,0,1)/255;
+      const {shade,glow}=reveal(x,d,h);
+      const contact=1-.24*bell(h/1.25)-.08*bell(h/5);
+      const coverage=smooth((d-2.6)/5);
       for(let c=0;c<3;c++){
         let value=0;
         for(const dx of [-.5,.5])for(const dy of [-.5,.5])value+=sample(image,sx+dx,v+dy,c)*.25;
+        const lit=mix(value*shade*contact,[255,224,174][c],glow);
+        // The narrow underside must stay in shadow even below light cabinet
+        // doors. Only the original emitter itself is visible above the tile.
+        const lamp=panorama[3*p+c];
+        const underside=mix([104,75,56][c]*(1+.26*bell((d+7)/3)),lamp,smooth((d+12)/9));
+        value=mix(underside,mix(value,lit,surface),coverage);
         if(shadow) value=mix(22,value,wall/a);
-        rgb[3*p+c]=Math.round(value);
+        rgb[3*p+c]=Math.min(255,Math.round(value));
       }
     }
   }

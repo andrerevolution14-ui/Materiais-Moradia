@@ -1,4 +1,4 @@
-// node scripts/fixed-plaster.mjs
+// node scripts/fixed-plaster.mjs [scene]
 // A single opacity map per viewpoint. Combine the existing wall silhouettes
 // with the ceiling in the same projection, before downsampling the edges.
 import sharp from 'sharp';
@@ -17,7 +17,7 @@ const rooms={
     source:'masks/cozinha/ia--sala--wall-paint.png',
     ceiling:'M0 0 H1152 V139 C1060 38 781 38 700 201 Q596 199 511 225 V200 H339 V250 L300 251 L282 222 L268 223 L268 230 Q230 237 207 243 Q127 229 60 233 Q32 153 0 136Z',
     returns:'M700 197 Q793 44 995 68 Q1051 74 1053 82 L1053 124 L1032 141 Q873 101 742 215 V426 L723 427 L700 392Z M283 219 L338 201 V249 L287 251 L286 225Z M50 220 L62 233 L62 248 L52 235Z',
-    protect:'M460 143 Q470 133 481 143 L479 150 H460Z M469 147 L471 147 V202 H469Z M416 201 L469 199 L527 211 L524 214 L470 204 L433 230 L431 228 L466 203 L416 204Z M471 202 L492 176 L496 178 L474 204Z M39 234 L60 242 V319 H53 V230Z'
+    protect:'M39 234 L60 242 V319 H53 V230Z'
   },
   sala_jantar:{
     crop:[290,2320],
@@ -53,6 +53,63 @@ async function shape(body) {
   const xml='<svg xmlns="http://www.w3.org/2000/svg" width="5760" height="2880" viewBox="0 0 1152 576"><rect width="1152" height="576"/>'+body+'</svg>';
   return sharp(Buffer.from(xml)).extractChannel(0).raw().toBuffer();
 }
+// The front and the plaster share one edge, including the refraction at
+// the right globe. Coordinates below are relative to the HD crop.
+async function kitchenPendant(alpha) {
+  const left=1520,top=660,width=1980,height=540;
+  const rect={left:0,top:0,width,height};
+  const path=root+'/masks/cozinha/ia--cabinet-front.png';
+  const front=await sharp(path).extractChannel(0).raw().toBuffer();
+  const edge=await matte([
+    'M520 330 C707 349 878 381 989 414 Q1010 419 1027 434 Q1039 447 1052 447 Q1118 434 1143 428 L1180 419 V550 H520Z'
+  ],[],rect);
+  const soften=async (mask,sigma)=>{
+    const data=await sharp(mask,{raw:{width,height,channels:1}}).blur(sigma).extractChannel(0).raw().toBuffer();
+    // Normalise the integer convolution so the solid areas stay fully opaque.
+    const peak=data.reduce((max,v)=>Math.max(max,v),0);
+    if(peak && peak<255)for(let i=0;i<data.length;i++)data[i]=Math.round(255*data[i]/peak);
+    return data;
+  };
+  const boundary=await soften(edge,1.7);
+  const hardware=await matte([
+    'M784 54 C788 26 873 26 881 54 L881 67 C875 96 790 96 784 67Z',
+    'M830 83 H836 L836 246 L838 349 H827 L830 183Z',
+    'M823 347 Q835 343 845 352 L846 364 L839 375 L821 363Z',
+    'M664 348 Q745 346 831 354 L830 364 Q753 358 664 356Z',
+    'M665 344 Q724 315 730 350 Q729 387 665 358Z',
+    'M833 352 Q909 362 998 376 L994 391 Q915 372 832 362Z',
+    'M991 370 L1052 383 L1046 403 L987 395Z',
+    'M837 346 L901 279 L907 286 L842 353Z',
+    'M880 276 L922 246 L949 259 L918 300 L889 296Z',
+    'M827 354 L708 449 L715 454 L833 360Z',
+    'M689 460 Q704 421 726 426 L736 441 L696 478Z',
+    'M829 361 L862 427 L872 423 L840 357Z',
+    'M844 404 Q853 388 870 396 L895 439 L860 446Z',
+  ],[],rect);
+  const metal=await soften(hardware,1.1);
+  // The diagonal is slightly offset in the cabinet renders. Keep each
+  // render's own arm and blend into the fixed centre of the pendant.
+  const arm=await soften(await matte(['M819 349 L687 458 L712 485 L837 363Z'],[],rect),3);
+  const bulbs=[[647,353],[952,244],[1068,393],[876,445],[686,475]];
+  for(let y=0;y<height;y++)for(let x=172;x<1976;x++){
+    const i=y*width+x,p=(y+top)*W+x+left;
+    if(x>=535 && x<1170){
+      // Protect the lamp in both masks. The translucent parts of the
+      // globes still show the chosen cabinet colour and the white ceiling.
+      let transmission=1-metal[i]/255;
+      for(const [cx,cy] of bulbs){
+        const d2=(x-cx)**2+(y-cy)**2;
+        if(d2<8100) transmission*=1-Math.exp(-d2/1150);
+      }
+      const joint=Math.min(1,Math.max(0,(x-710)/42),Math.max(0,(826-x)/13))*arm[i]/255;
+      front[p]=Math.round(boundary[i]*transmission*(1-joint)+255*joint);
+      alpha[p]=Math.round((255-boundary[i])*transmission);
+    }else if(y<480){
+      alpha[p]=255-front[p];
+    }
+  }
+  await sharp(front,{raw:{width:W,height:H,channels:1}}).toColourspace('b-w').png({compressionLevel:9}).toFile(path);
+}
 async function wallMask(scene,{source,crop}) {
   if(source)return sharp(root+'/'+source).resize(W,H).extractChannel(0).raw().toBuffer();
   // Only the pre-existing alpha channel is used, never the finish colour.
@@ -61,11 +118,13 @@ async function wallMask(scene,{source,crop}) {
   return sharp(path).extend({top,bottom:H-top-height,background:'#00000000'}).extractChannel(3).raw().toBuffer();
 }
 for(const scene of [...Object.keys(rooms),'banho_suite']){
+  if(process.argv[2] && scene!==process.argv[2])continue;
   const spec=rooms[scene];
   const alpha=spec ? await wallMask(scene,spec) : await matte(...suiteCeiling);
   if(spec){
     const ceiling=await shape(svg(spec.ceiling)+(spec.returns||'').split(/ (?=M)/).map(p=>svg(p)).join('')+spec.protect.split(/ (?=M)/).map(p=>svg(p,'black')).join(''));
     for(let i=0;i<alpha.length;i++)alpha[i]=Math.max(alpha[i],ceiling[i]);
+    if(scene==='cozinha')await kitchenPendant(alpha);
     if(scene==='suite'){
       // Between the narrow leaves and the two stems the wall is visible.
       const rect={left:990,top:1120,width:500,height:790};
