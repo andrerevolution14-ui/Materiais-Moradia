@@ -81,7 +81,7 @@ function Req({r,reload,rooms}){
       <span className={'pill'+(r.status==='novo'?' new':'')}>{r.status}</span>
       <b>{title}</b>
       <time dateTime={r.createdAt}>{new Date(r.createdAt).toLocaleString('pt-PT',{dateStyle:'short',timeStyle:'short'})}</time>
-      {scene&&<a href={'/'+encodeURIComponent(r.slug)+'#'+scene.id} target="_blank" rel="noopener noreferrer">Abrir vista ↗</a>}
+      {scene&&<a href={'/'+encodeURIComponent(r.slug)+'?pedido='+encodeURIComponent(scene.id)} target="_blank" rel="noopener noreferrer">Abrir vista ↗</a>}
     </div>
     <p className="request-text">{r.text}</p>
     <div className="row">

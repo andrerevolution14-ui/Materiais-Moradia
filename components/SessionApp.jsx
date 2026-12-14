@@ -151,9 +151,10 @@ function groupsForScene(data,scene) {
 
 /* Experiência do cliente: a moradia em 360°, em ecrã inteiro, com o catálogo dentro da vista.
    As escolhas são por divisão e ficam guardadas na sessão: ao mudar de vista, tudo o que foi escolhido mantém-se aplicado. */
-export default function SessionApp({slug}) {
+export default function SessionApp({slug, requestScene}) {
   const [data, setData] = useState(null), [error, setError] = useState('');
-  const [sceneId, setSceneId] = useState(() => (typeof location !== 'undefined' && isShown(location.hash.slice(1))) ? location.hash.slice(1) : SHOWN[0].id);
+  // Never start the customer visit from a fragment left by an earlier visit.
+  const [sceneId, setSceneId] = useState(requestScene ?? SHOWN[0].id);
   const [panel, setPanel] = useState(null), [open, setOpen] = useState(null), [colors, setColors] = useState({});
   const [frame, setFrame] = useState({scene:null, canvas:null, v:0}), [busy, setBusy] = useState(true), [renderError, setRenderError] = useState(''), [retry, setRetry] = useState(0), [msg, setMsg] = useState('');
   const [aim, setAim] = useState(null), [original, setOriginal] = useState(false), [clean, setClean] = useState(false);
@@ -194,12 +195,22 @@ export default function SessionApp({slug}) {
     setPanel(group ? 'materiais' : null);
   }, []);
   useEffect(() => {
-    if (location.hash.slice(1) !== sceneId) history.replaceState(history.state, '', '#' + sceneId);
+    const url = new URL(location.href);
+    if (url.searchParams.has('pedido')) url.searchParams.delete('pedido');
+    url.hash = sceneId;
+    if (url.href !== location.href) history.replaceState(history.state, '', url.href);
   }, [sceneId]);
   useEffect(() => {
     const on = () => navigate(location.hash.slice(1));
+    const restore = event => {
+      if (event.persisted) navigate(SHOWN[0].id);
+    };
     addEventListener('hashchange', on);
-    return () => removeEventListener('hashchange', on);
+    addEventListener('pageshow', restore);
+    return () => {
+      removeEventListener('hashchange', on);
+      removeEventListener('pageshow', restore);
+    };
   }, [navigate]);
   useEffect(() => {
     const escape = e => {
