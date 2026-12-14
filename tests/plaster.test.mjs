@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import sharp from 'sharp';
-import {plasterScene,shadePlaster} from '../lib/plaster.js';
+import {fixedPlasterMesh,plasterScene,shadePlaster} from '../lib/plaster.js';
+import {activeSelections,adminProduct,defaultAllowed,publicProduct,validateSelection,viewFor} from '../lib/catalog.server.js';
+import {renderSelection,restoreDrafts,withDraft} from '../lib/visit.js';
 import {bathroomLayers,bathroomPoint} from '../lib/suiteBathroom.js';
 import {plasterMask} from './plaster-mask.mjs';
 
@@ -38,7 +40,12 @@ test('kitchen ceiling meets the cabinets through the glass and keeps the five li
 
 test('paint cannot be selected in any room, including previously configurable ceilings',()=>{
   const rooms=read('rooms').rooms, scope=read('scope'), products=read('room-products');
-  const paints=new Set(read('products').filter(p=>p.part==='wall-paint').map(p=>p.id));
+  const paints=new Set(['pintura-cin','paint-sage','paint-sloop','paint-cotta','paint-havana','paint-custom']);
+  assert.ok(!read('products').some(p=>p.part==='wall-paint'||paints.has(p.id)));
+  for(const id of paints){
+    assert.equal(publicProduct(id),null);
+    assert.equal(adminProduct(id),null);
+  }
   for (const {id,parts} of rooms) {
     assert.ok(!parts.includes('wall-paint'),id);
     assert.ok(!products[id].some(key=>paints.has(key)),id);
@@ -50,6 +57,58 @@ test('paint cannot be selected in any room, including previously configurable ce
   for(const id of ['wc-suite','wc-servico','cozinha'])assert.ok(scope.roomOptions[id]['wall-tile'].length>0);
   assert.equal(bathroomPoint('wall-paint'),undefined);
   assert.deepEqual(bathroomLayers(k=>k==='wall-paint'?'paint-havana':null,{'wall-paint':['paint-havana']}),[]);
+});
+
+test('old paint permissions and drafts cannot reactivate a colour in any room',()=>{
+  const allowed=defaultAllowed(),selections={};
+  const old={'wall-paint':'paint-custom#1e2d3e','ceiling-paint':'paint-sage',ceiling:'paint-cotta'};
+  const session={allowed,selections};
+  for(const {id} of read('rooms').rooms){
+    allowed[id].push('paint-custom','paint-sage','paint-cotta');
+    selections[id]={...old};
+    for (const [part,value] of Object.entries(old)){
+      assert.equal(validateSelection(session,id,part,value),false);
+      assert.equal(validateSelection(session,id,part,null),false);
+      const room={id,groups:[{part,products:[{id:value}]}],selection:{}};
+      const draft={[id+'/'+part]:{id:value,before:null}};
+      assert.deepEqual(restoreDrafts([room],draft),{});
+      assert.deepEqual(withDraft({},room,part,value),{});
+      assert.equal(renderSelection(room,part,draft),null);
+    }
+  }
+  selections.cozinha['wall-tile']='urban-bege-30';
+  assert.deepEqual(activeSelections(selections).cozinha,{'wall-tile':'urban-bege-30'});
+  for(const admin of [false,true]){
+    const {rooms}=viewFor(session,{admin});
+    for(const room of rooms){
+      assert.ok(!room.groups.some(g=>Object.hasOwn(old,g.part)));
+      assert.deepEqual(room.selection,room.id==='cozinha'?{'wall-tile':'urban-bege-30'}:{});
+    }
+    for(const room of ['cozinha','wc-suite','wc-servico']){
+      assert.ok(rooms.find(r=>r.id===room).groups.some(g=>g.part==='wall-tile'));
+    }
+  }
+  assert.equal(selections.cozinha['wall-paint'],old['wall-paint']);
+});
+
+test('changing the 3D window frames leaves painted lintels and ceilings white',()=>{
+  const file=readFileSync('public/models/casa.glb');
+  const model=JSON.parse(file.toString('utf8',20,20+file.readUInt32LE(12)));
+  const protectedParts=new Set();
+  for (const node of model.nodes){
+    const part=node.extras?.part;
+    for(const primitive of model.meshes[node.mesh]?.primitives??[]){
+      const material=model.materials[primitive.material]?.name;
+      if(part==='wall-paint'||(part==='window'&&material?.startsWith('Pintura mate'))){
+        assert.ok(fixedPlasterMesh(part,material),node.name);
+        protectedParts.add(part);
+      }
+    }
+  }
+  assert.ok(protectedParts.size>0);
+  for(const part of ['interior-door','skirting','wardrobe','wall-tile'])
+    assert.equal(fixedPlasterMesh(part,'Pintura mate | branco quente de referência.001'),false);
+  assert.equal(fixedPlasterMesh('window','Caixilharia'),false);
 });
 
 test('matte plaster leaves the highlights luminous and shadows legible, with no colour bleed',()=>{

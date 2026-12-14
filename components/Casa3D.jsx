@@ -5,6 +5,7 @@ import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js';
 import {RoomEnvironment} from 'three/examples/jsm/environments/RoomEnvironment.js';
+import {fixedPlasterMesh, isWhitePlaster} from '../lib/plaster.js';
 
 /* Vista 3D da moradia. Unidades do modelo: centímetros; R/C y=0, piso 1 y≈300, sótão y≈600. */
 export default function Casa3D({cutY=null,focus=null,tints=null,src='/models/casa.glb',onReady,className}) {
@@ -27,9 +28,19 @@ export default function Casa3D({cutY=null,focus=null,tints=null,src='/models/cas
       if(disposed)return;const model=gltf.scene;
       model.traverse(o=>{if(o.isMesh){const ms=Array.isArray(o.material)?o.material:[o.material];ms.forEach(m=>{
         m.clippingPlanes=[plane];m.clipShadows=false;
-        if (m.name.startsWith('Pintura mate | branco quente de referência')) m.color.set('#f5f4f1');
+        if (isWhitePlaster(m.name)) m.color.set('#f5f4f1');
       });}});
-      const groups={};model.traverse(o=>{if(!o.isMesh)return;let t=null;for(let p=o;p&&!t;p=p.parent)if(p.userData.room)t=p.userData;if(t&&t.part){o.userData.orig=o.material;(groups[`${t.room}/${t.part}`]??=[]).push(o);}});
+      const groups={};
+      model.traverse(o=>{
+        if(!o.isMesh)return;
+        let tag=null;
+        for(let p=o;p&&!tag;p=p.parent)if(p.userData.room)tag=p.userData;
+        if(!tag?.part)return;
+        const materials=Array.isArray(o.material)?o.material:[o.material];
+        if(materials.some(m=>fixedPlasterMesh(tag.part,m.name)))return;
+        o.userData.orig=o.material;
+        (groups[`${tag.room}/${tag.part}`]??=[]).push(o);
+      });
       scene.add(model);api.current={THREE,scene,camera,controls,plane,model,renderer,groups,tinted:{}};setState('');setLoaded(true);onReady?.(api.current);
     },e=>{},err=>setState('Não foi possível carregar o modelo 3D.'));
     api.current={scene,camera,controls,plane,renderer};
@@ -39,7 +50,7 @@ export default function Casa3D({cutY=null,focus=null,tints=null,src='/models/cas
   useEffect(()=>{const a=api.current;if(!focus||!a.camera)return;a.controls.target.set(...focus.target);a.camera.position.set(...focus.position);a.controls.update();},[focus]);
   useEffect(()=>{
     const a=api.current;if(!loaded||!a.groups)return;
-    const want=new Map();for(const [room,parts] of Object.entries(tints||{}))for(const [part,hex] of Object.entries(parts))if(hex && part!=='wall-paint')want.set(`${room}/${part}`,hex);
+    const want=new Map();for(const [room,parts] of Object.entries(tints||{}))for(const [part,hex] of Object.entries(parts))if(hex)want.set(`${room}/${part}`,hex);
     for(const [key,meshes] of Object.entries(a.groups)){
       const hex=want.get(key),prev=a.tinted[key];
       if(!hex){if(prev){meshes.forEach(m=>{m.material=m.userData.orig;});prev.dispose?.();delete a.tinted[key];}continue;}
