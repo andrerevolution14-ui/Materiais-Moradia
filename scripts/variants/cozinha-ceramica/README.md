@@ -2,11 +2,15 @@
 
 A [imagem de origem](origem.png) mostra a composição anterior da cozinha no panorama. O gerador de imagens integrado produziu a [referência de luz e relevo](referencia.png), que o cliente escolheu como modelo para os três acabamentos.
 
-A simulação mostra quatro peças na frente do nicho, sem juntas horizontais. As laterais acompanham a profundidade da bancada. A paginação é ilustrativa. As fichas mantêm os formatos de venda de Urban Bege (30 × 60 cm), Onix Verde (25 × 50 cm) e Compacto Branco (25 × 50 cm). O Urban Branco e o Bali Grafite ficam disponíveis apenas para apresentar escolhas já registadas. A cor e o brilho dependem da luz simulada. Confirma o acabamento com a amostra física.
+Sete acabamentos mostram quatro peças na frente do nicho, sem juntas horizontais. As laterais acompanham a profundidade da bancada. A paginação é ilustrativa. As fichas mantêm os formatos de venda de Urban Bege (30 × 60 cm), Onix Verde (25 × 50 cm), Compacto Branco (25 × 50 cm) e Bali Azul (20 × 50 cm). Urban Branco, Bali Grafite, Rosa antigo e Terracota ficam disponíveis apenas para apresentar escolhas já registadas.
+
+As duas opções com efeito de mármore mostram uma placa contínua sem juntas na frente. Negro e ouro usa a pedra do panorama original da cozinha. Branco e ouro usa o desenho da chapa Calacatta do catálogo com os veios dourados realçados. Ambas são simulações sem referência comercial, tal como Verde sálvia, Azul petróleo e Carvão. Confirma o acabamento com a amostra física.
 
 ## Reprodução
 
-Na raiz do projeto, `node scripts/kitchen-grout.mjs` aplica as texturas de `public/textures` e as amostras Certeca `public/catalog/media/certeca-onix-verde-55ON40.jpg` e `public/catalog/media/certeca-bali-grafite-50BI24.jpg` à referência comum e projeta o nicho na cozinha. Produz as três amostras, as imagens WebP para a pré-visualização e o panorama HD, a máscara partilhada e o recorte da torneira original. O ficheiro `data/ia-variants.json` liga cada acabamento à sua imagem. O navegador continua a aplicar o lava-loiça e a torneira a seguir à cerâmica.
+Na raiz do projeto, `node scripts/kitchen-grout.mjs` aplica as texturas à referência comum e projeta o nicho na cozinha. Produz as amostras, as imagens WebP para a pré-visualização e o panorama HD, a máscara partilhada e o recorte da torneira original. A opção `--slabs` atualiza apenas as duas placas com efeito de mármore.
+
+Para as bancadas, `node scripts/kitchen-worktop.mjs` prepara as nove amostras e as seis novas variantes, incluindo a chapa Et Marquina e cinco simulações. Um recorte protege os acessórios originais. Outro permite que o revestimento selecionado desenhe os seus próprios acessórios por cima da bancada. O ficheiro `data/ia-variants.json` liga cada acabamento à sua imagem. O navegador aplica o lava-loiça e a torneira a seguir à cerâmica.
 
 Para validar os ficheiros, executar `node --test tests/kitchen-ceramic.test.mjs`.
 

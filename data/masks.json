@@ -6,24 +6,20 @@
   "interior-door",
   "shower-screen",
   "toilet",
-  "wall-paint",
   "wall-tile"
  ],
  "corredor": [
-  "floor-dry",
-  "wall-paint"
+  "floor-dry"
  ],
  "corredor_piso1": [
   "floor-dry",
-  "interior-door",
-  "wall-paint"
+  "interior-door"
  ],
  "cozinha": [
   "cabinet-front",
   "handle",
   "kitchen-tap",
   "sala/floor-dry",
-  "sala/wall-paint",
   "sink",
   "wall-tile",
   "worktop"
@@ -33,8 +29,7 @@
  ],
  "escadas_patamar": [
   "floor-dry",
-  "interior-door",
-  "wall-paint"
+  "interior-door"
  ],
  "exterior_fachada": [
   "floor-outdoor"
@@ -50,46 +45,37 @@
  ],
  "quarto_secretaria": [
   "floor-dry",
-  "interior-door",
-  "wall-paint"
+  "interior-door"
  ],
  "quarto_varanda_porta": [
   "floor-dry",
   "interior-door",
-  "wall-paint",
   "wardrobe"
  ],
  "quarto_varanda_roupeiro": [
   "floor-dry",
-  "wall-paint",
   "wardrobe"
  ],
  "sala": [
   "floor-dry",
-  "interior-door",
-  "wall-paint"
+  "interior-door"
  ],
  "sala_jantar": [
-  "floor-dry",
-  "wall-paint"
+  "floor-dry"
  ],
  "sala_jantar_posicao2": [
-  "floor-dry",
-  "wall-paint"
+  "floor-dry"
  ],
  "sotao_bilhar": [
   "floor-dry",
-  "interior-door",
-  "wall-paint"
+  "interior-door"
  ],
  "sotao_chegada": [
-  "floor-dry",
-  "wall-paint"
+  "floor-dry"
  ],
  "suite": [
   "floor-dry",
   "interior-door",
-  "wall-paint",
   "wardrobe"
  ],
  "wc_f2": [
@@ -98,7 +84,6 @@
   "floor-wet",
   "interior-door",
   "toilet",
-  "wall-paint",
   "wall-tile"
  ],
  "wc_social": [
@@ -107,7 +92,6 @@
   "floor-wet",
   "interior-door",
   "toilet",
-  "wall-paint",
   "wall-tile"
  ]
 }

@@ -8,6 +8,7 @@ import sharp from 'sharp';
 // The aligned lounge photograph and the floor matte are authored together at the
 // native panorama resolution. All finishes sample light from this exact base.
 const panorama = 'public/pano/hd/cozinha-natural-v5.webp';
+const previous = JSON.parse(readFileSync('data/ia-variants.json','utf8')).cozinha['sala/floor-dry'];
 await sharp('public/pano/hd/cozinha-natural-v4.webp')
   .composite([{input: 'public/pano/details/cozinha-lounge-aligned-v5.webp', left: 0, top: 1410}])
   .webp({quality: 96, effort: 5}).toFile(panorama);
@@ -27,6 +28,7 @@ execFileSync(process.execPath, ['scripts/texture-render.mjs', 'cozinha', 'sala/f
 const path = 'data/ia-variants.json';
 const variants = JSON.parse(readFileSync(path, 'utf8'));
 const floor = variants.cozinha['sala/floor-dry'];
+floor.images = {...previous.images,...floor.images};
 // The unselected view needs the same repair, without recording a customer choice.
 floor.none = floor.images['junia-nat340'];
 writeFileSync(path, JSON.stringify(variants, null, 1) + '\n');

@@ -1,5 +1,5 @@
 'use client';
-import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {Fragment, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import dynamic from 'next/dynamic';
 import Pano from './Pano';
 import RoomRequests,{RequestShortcut} from './RoomRequests';
@@ -10,29 +10,60 @@ import ELEMENTS from '../data/elements.json';
 import IAV from '../data/ia-variants.json';
 import scope from '../data/scope.json';
 import {atticLayers,atticAim,atticLabels,atticPoint} from '../lib/attic';
-import {surfacePaint} from '../lib/atelier';
 import {fitKitchenDoor, kitchenDoorKey, kitchenDoorLayer, kitchenDoorSample} from '../lib/kitchenDoor';
 import {diningCamera,diningViews,diningLabels,diningPoint,diningAim,diningLayers} from '../lib/dining';
 import {bathHandles, handlePreview, suiteDoor, doorAim, suiteDoorLayers} from '../lib/suiteDoors';
-import {basinModels, bathroomLayers, bathroomParts, bathroomPoint, lowBasinTap, screenModels, screenPreview, showerModels} from '../lib/suiteBathroom';
+import {basinModels, bathroomLayers, bathroomParts, bathroomPoint, isInsetBasin, lowBasinTap, screenModels, screenPreview, showerModels} from '../lib/suiteBathroom';
 import {compose, composeHD, hdSupported, maskFocus, maskPoint} from '../lib/panoCompose';
 import {productColor} from '../lib/colors';
 import {vanityModels, vanityPreview, wcAnchor, wcLayers, wcParts} from '../lib/wcSocial';
-import {suiteWardrobeLayer, wardrobeAim, wardrobeModels, wardrobePoint, wardrobePreview} from '../lib/suiteWardrobe';
+import {flushWardrobe, suiteWardrobeLayer, wardrobeAim, wardrobeModels, wardrobePoint, wardrobePreview} from '../lib/suiteWardrobe';
 const Casa3D = dynamic(() => import('./Casa3D'), {ssr: false});
 
 const baseId = id => id && id.split('#')[0];
+const isVinyl = p => p?.id.startsWith('vinil-');
+const floorNames = {
+  'vinil-areia':'Praia Areia', 'vinil-espinha':'Botânico', 'vinil-cacau':'Cacau',
+  'junia-nat340':'Junia', 'floor-newcastle':'Newcastle', 'floor-okera':'Okera',
+  'urban-bege-60':'Urban Bege', 'certeca-compacto-pavimento':'Compacto Branco', 'certeca-gaia-cinza':'Gaia Cinza'
+};
+function FloorSample({product:p}) {
+  const id=p.id;
+  const laminate=p.part==='floor-dry' && !isVinyl(p);
+  const src=laminate ? '/catalog/previews/sotao-'+id+'.webp' : p.thumb;
+  return <>
+    <img alt="" src={src}/>
+    <span><b>{floorNames[id] || p.title}</b><small>{isVinyl(p) ? (id==='vinil-espinha' ? 'Espinha de peixe' : p.color) : laminate ? p.color.replace(/^Carvalho /,'') : p.brand}</small></span>
+  </>;
+}
+
+function FloorInfo({chosen,rid}) {
+  return <div className="finish-note" aria-live="polite">
+    {chosen && <strong>{chosen.title} · {chosen.brand}</strong>}
+    {chosen && <div>{[chosen.ref && 'Ref. '+chosen.ref,chosen.format].filter(Boolean).join(' · ')}</div>}
+    {isVinyl(chosen) && <div className="floor-description">{chosen.description}</div>}
+    {rid==='sala' ? 'A sala e a cozinha partilham o mesmo pavimento.' :
+      chosen?.part==='floor-wet' ? 'Simulação com juntas a cada 60 cm.' :
+      !chosen ? 'Escolhe uma amostra para comparar os acabamentos.' : null}
+  </div>;
+}
 const variantMask = (scene, part, index) => maskUrl(scene, part+'@'+index+
   (scene === 'suite' && part === 'floor-dry' ? '-suite' : ''));
-const customHex = id => id && id.includes('#') ? '#' + id.split('#')[1] : null;
 const label = id => { const s = sceneById[id]; return s ? `${s.title}${s.detail && s.title !== s.detail ? ' · ' + s.detail : ''}` : id; };
 
 // The kitchen drawer sits outside the visible canvas during comparison.
 // Both returns fit between ±0.52 rad, regardless of the finish selected.
-function fitKitchenWall(width,height) {
+function fitKitchenSurface(width,height,worktop=false) {
   const scale = Math.min(1, width / height / 1.4473684);
   const tx = Math.max(.64, .29 * width / height);
-  return {yaw:.159, pitch:-.067, fov:Math.max(68, 360 / Math.PI * Math.atan(tx / scale))};
+  return {yaw:.159, pitch:worktop ? -.18 : -.067, fov:Math.max(68, 360 / Math.PI * Math.atan(tx / scale))};
+}
+const fitKitchenWall = (w,h) => fitKitchenSurface(w,h);
+const fitKitchenWorktop = (w,h) => fitKitchenSurface(w,h,true);
+
+function kitchenFinishLabel(p) {
+  if (p.part === 'wall-tile') return p.title.replace(/ 30 × 60$| · parede$/, '');
+  return p.title.replace(/^Silestone · Et /, '').replace('Finsa · branco mate','Branco mate').replace('Amazona · efeito carvalho','Carvalho');
 }
 
 function MaterialPreview({product, kitchenWall, wcWalls, vanity, door, wardrobe, screen, lever}) {
@@ -42,6 +73,7 @@ function MaterialPreview({product, kitchenWall, wcWalls, vanity, door, wardrobe,
     screen && screenPreview(product.id),
     wardrobe && wardrobePreview(product.id),
     kitchenWall && IAV.cozinha['wall-tile'].images[product.id]?.replace('/pano/ia/cozinha/', '/catalog/previews/'),
+    product.part === 'worktop' && `/catalog/previews/worktop--${product.id}.webp`,
     wcWalls && `/catalog/previews/wc-social-${product.id}.webp`,
     product.thumb, product.image,
   ].filter(Boolean))];
@@ -106,8 +138,8 @@ export default function SessionApp({slug}) {
   /* Cor de cada produto escolhido (ou em pré-visualização). */
   useEffect(() => {
     if (!data) return; let live = true;
-    const need = new Set(); data.rooms.forEach(r => Object.values(r.selection).forEach(id => id && !customHex(id) && need.add(id)));
-    Object.values(pending).forEach(p => p.id && !customHex(p.id) && need.add(p.id)); if (focus) need.add(focus.id);
+    const need = new Set(); data.rooms.forEach(r => Object.values(r.selection).forEach(id => id && need.add(id)));
+    Object.values(pending).forEach(p => p.id && need.add(p.id)); if (focus) need.add(focus.id);
     need.forEach(id => { if (colors[id] === undefined && products.get(id)) productColor(products.get(id)).then(hex => { if (live) setColors(c => c[id] !== undefined ? c : {...c, [id]: hex || null}); }); });
     return () => { live = false; };
   }, [data, focus, products, pending]);
@@ -118,6 +150,7 @@ export default function SessionApp({slug}) {
   const V = VARIANTS[sceneId];
   const suite = sceneId === 'suite';
   const editingKitchenWall = sceneId === 'cozinha' && panel === 'materiais' && open === 'wall-tile';
+  const editingKitchenWorktop = sceneId === 'cozinha' && panel === 'materiais' && open === 'worktop';
   const editingKitchenDoor = sceneId === 'cozinha' && panel === 'materiais' && open === kitchenDoorKey;
   const editingWardrobe = suite && panel === 'materiais' && open === 'wardrobe';
   const attic = scene.room === 'sotao';
@@ -135,7 +168,7 @@ export default function SessionApp({slug}) {
     const vl = [];
     if (suite) {
       const selected = part => baseId(effective(scene.room, part));
-      const wardrobe = suiteWardrobeLayer(selected('wardrobe'), selected('wall-paint'));
+      const wardrobe = suiteWardrobeLayer(selected('wardrobe'), selected('floor-dry'));
       if (wardrobe) vl.push(wardrobe);
     }
     if (V) for (const [part, spec] of Object.entries(V.parts)) {
@@ -159,7 +192,11 @@ export default function SessionApp({slug}) {
         const layer = kitchenDoorLayer(baseId(sel) || 'porta-lisa-carvalho');
         if (layer) { vl.push(layer); continue; }
       }
-      if (img) vl.push({mask: maskUrl(sceneId, ia.masks?.[baseId(sel)] || ia.mask), variant: img});
+      if (img) {
+        const productMask = ia.masks?.[baseId(sel)];
+        const withWall = productMask && ia.wallMask && effective(rid, 'wall-tile');
+        vl.push({mask:maskUrl(sceneId, withWall ? ia.wallMask : productMask || ia.mask), variant:img});
+      }
     }
     if (sceneId === 'wc_social') vl.push(...wcLayers(part => baseId(effective(scene.room, part))));
     if (ensuite) vl.push(...bathroomLayers(part => baseId(effective(scene.room,part)), {
@@ -232,8 +269,8 @@ export default function SessionApp({slug}) {
       setAim({fit:fitKitchenDoor, scene:sceneId, rid, part});
       return;
     }
-    if (sceneId === 'cozinha' && part === 'wall-tile') {
-      setAim({fit:fitKitchenWall, scene:sceneId, rid, part});
+    if (sceneId === 'cozinha' && (part === 'wall-tile' || part === 'worktop')) {
+      setAim({fit:part === 'worktop' ? fitKitchenWorktop : fitKitchenWall, scene:sceneId, rid, part});
       return;
     }
     if (compare && rid === scene.room) {
@@ -271,13 +308,13 @@ export default function SessionApp({slug}) {
     }
   }
 
-  function choose(rid, part, product, force) {
+  function choose(rid, part, product) {
     const cur = shownSel(rid, part);
-    const next = !force && baseId(cur) === product ? null : (!force && product === 'paint-custom' ? 'paint-custom#d9d2c5' : product);
+    const next = baseId(cur) === product ? null : product;
     setPending(p => ({...p, [pkey(rid, part)]: {id: next, scene: sceneId}})); setMsg('');
-    const keepView = (compare || bathroom || editingKitchenWall || editingKitchenDoor || editingWardrobe || activeDoor) &&
+    const keepView = (compare || bathroom || part==='floor-dry' || editingKitchenWall || editingKitchenWorktop || editingKitchenDoor || editingWardrobe || activeDoor) &&
       aim?.scene === sceneId && aim.rid === rid && aim.part === part;
-    if (!force && !keepView) aimAt(rid, part, baseId(next) || baseId(cur));
+    if (!keepView) aimAt(rid, part, baseId(next) || baseId(cur));
   }
   async function register(rid, part) {
     const k = pkey(rid, part), p = pending[k]; if (!p) return;
@@ -314,7 +351,7 @@ export default function SessionApp({slug}) {
       if (elParts.has(g.part) || (V && !V.parts[g.part] && !IAV[sceneId]?.[g.part])) continue;
       const ia = IAV[sceneId]?.[g.part];
       const anchor = suite && g.part === 'wardrobe' ? wardrobePoint : null;
-      out.push({key: g.part, rid: rm.id, g, label: g.label, anchor, mask: ia ? maskUrl(sceneId, ia.mask) : keys.includes(g.part) ? maskUrl(sceneId, g.part) : null});
+      out.push({key: g.part, rid: rm.id, g, label: sceneId==='cozinha' && g.part==='floor-wet' ? 'Cerâmica · cozinha' : g.label, anchor, mask: ia ? maskUrl(sceneId, ia.mask) : keys.includes(g.part) ? maskUrl(sceneId, g.part) : null});
     }
     for (const owner of [...new Set(ELS.map(e => e.owner))]) for (const part of new Set(ELS.filter(e => e.owner === owner).map(e => e.part))) {
       const r = data.rooms.find(x => x.id === owner), g = r?.groups.find(x => x.part === part), e = ELS.find(x => x.owner === owner && x.part === part);
@@ -330,13 +367,18 @@ export default function SessionApp({slug}) {
     }
     for (const k of keys) if (k.includes('/') && IAV[sceneId]?.[k]) {
       const [rid, part] = k.split('/'), r = data.rooms.find(x => x.id === rid), g = r?.groups.find(x => x.part === part);
-      if (g && rid !== scene.room && !out.some(o => o.key === k)) out.push({key: k, rid, g, label: `${g.label} · ${r.label}`, mask: maskUrl(sceneId, IAV[sceneId][k].mask)});
+      if (g && rid !== scene.room && !out.some(o => o.key === k)) out.push({key: k, rid, g, label: k==='sala/floor-dry' ? 'Pavimento · sala e cozinha' : `${g.label} · ${r.label}`, mask: maskUrl(sceneId, IAV[sceneId][k].mask)});
     }
     if (bathroom) return out.map(item => {
       const part = item.g.part, spec = ensuite ? bathroomParts[part] : wcParts[part];
       const anchor = ensuite ? bathroomPoint(part) ?? item.anchor : wcAnchor(part);
       return {...item, anchor, finish:spec, label:spec?.label || item.label};
     });
+    // Lead with the floor visible in this panorama, before the separate kitchen tile selection.
+    if (sceneId === 'cozinha') {
+      const ownerFloor = out.find(item => item.key === 'sala/floor-dry');
+      if (ownerFloor) return [ownerFloor, ...out.filter(item => item !== ownerFloor)];
+    }
     return out;
   }, [data, sceneId]);
   const [points, setPoints] = useState([]);
@@ -351,12 +393,21 @@ export default function SessionApp({slug}) {
   // Re-align the group after its product details and registration button
   // enlarge the scroll range near the end of the list.
   const openGroupInfo = groups.find(x => x.key === open);
-  const activeSelection = openGroupInfo && (compare || ensuite || editingKitchenWall || editingWardrobe || ['interior-door','door-handle'].includes(openGroupInfo.g.part))
+  const activeSelection = openGroupInfo && (compare || ensuite || editingWardrobe || ['basin','floor-dry','floor-wet','interior-door','door-handle'].includes(openGroupInfo.g.part))
     ? shownSel(openGroupInfo.rid, openGroupInfo.g.part) : null;
   useEffect(() => {
     if (panel !== 'materiais' || !open) return;
     const group = document.querySelector('.drawer .group.open'), list = document.querySelector('.drawer .groups');
-    if (group && list) list.scrollTo({top: list.scrollTop + group.getBoundingClientRect().top - list.getBoundingClientRect().top, behavior: 'instant'});
+    if (!group || !list) return;
+    let top = group.getBoundingClientRect().top;
+    const options = group.querySelector('.basin-options, .wardrobe-options');
+    const register = options?.querySelector('.register');
+    if (register) {
+      // Keep both rows and the action above the fixed footer on phones.
+      const requiredTop = register.getBoundingClientRect().bottom + 6 - list.clientHeight;
+      if (requiredTop > top) top = Math.max(requiredTop, options.getBoundingClientRect().top);
+    }
+    list.scrollTo({top: list.scrollTop + top - list.getBoundingClientRect().top, behavior: 'instant'});
   }, [open, panel, activeSelection]);
   function openGroup(key) {
     setPanel('materiais'); setOpen(key);
@@ -370,10 +421,10 @@ export default function SessionApp({slug}) {
   const masked = new Set((MASKS[sceneId] || []).filter(k => !k.includes('/') || k.startsWith(scene.room + '/')).map(k => k.split('/').pop()));
 
   const swatch = (sel, finish) => {
-    const rgb = (compare ? surfacePaint[sel] : null) ?? finish?.colors?.[sel] ?? bathHandles[sel]?.swatch;
-    return rgb ? 'rgb(' + rgb.join(',') + ')' : customHex(sel) || colors[sel];
+    const rgb = finish?.colors?.[sel] ?? bathHandles[sel]?.swatch;
+    return rgb ? 'rgb(' + rgb.join(',') + ')' : colors[sel];
   };
-  return <div className="experience" data-scene={sceneId} data-compare={compare || undefined} data-kitchen-detail={editingKitchenDoor ? 'door' : editingKitchenWall ? 'wall' : undefined} data-wardrobe={editingWardrobe || undefined} data-suite-door={activeDoor ? open : undefined}>
+  return <div className="experience" data-scene={sceneId} data-compare={compare || undefined} data-kitchen-detail={editingKitchenDoor ? 'door' : editingKitchenWall ? 'wall' : editingKitchenWorktop ? 'worktop' : undefined} data-wardrobe={editingWardrobe || undefined} data-suite-door={activeDoor ? open : undefined}>
     <Pano source={renderedScene.current === sceneId ? frame.canvas : null} version={frame.v} view={initialView} target={aim?.scene === sceneId && (!(bathroom || compare) || panel === 'materiais' && open) ? aim : null} minFov={sharpOn === sceneId ? 68 : 80} insetPanel={panel !== null} hotspots={scene.hotspots.filter(h => isShown(h.target))} points={points.map(p => { const x = groups.find(g => g.key === p.key), sel = x && shownSel(x.rid, x.g.part); return {...p, active: (open === p.key || (bathroom && open === 'toilet-seat' && p.key === 'toilet')) && panel === 'materiais', color: sel ? swatch(sel, x.finish) : null}; })} onPoint={openGroup} onHotspot={id => { setSceneId(id); setOpen(null); setFocus(null); setAim(null); setLocked(false); }} labelFor={label}/>
     {busy && renderedScene.current !== sceneId && <div className="veil"><div className="spinner"/></div>}
     <div className="render-feedback" role="status" aria-live="polite">
@@ -400,16 +451,21 @@ export default function SessionApp({slug}) {
       {(() => {
         if (!groups.length) return <p className="muted">Esta vista não tem materiais para escolher.</p>;
         return <div className="groups">{groups.map(({key, rid, g, label, finish}) => {
-          const spec = V?.parts[g.part], opts = !compare && spec ? g.products.filter(p => p.id === spec.base || spec.renders[p.id]) : g.products;
+          const spec = V?.parts[g.part], ownImages = IAV[sceneId]?.[key]?.images;
+          const wardrobe = suite && g.part === 'wardrobe';
+          const available = wardrobe ? g.products.filter(p => Object.hasOwn(wardrobeModels,p.id))
+            : !compare && spec ? g.products.filter(p => p.id === spec.base || spec.renders[p.id] || ownImages?.[p.id]) : g.products;
+          const floor = g.part==='floor-dry' || (bathroom && g.part==='floor-wet');
+          const opts = g.part==='floor-dry' ? [...available.filter(isVinyl), ...available.filter(p=>!isVinyl(p))] : available;
           const wcWalls = bathroom && g.part === 'wall-tile';
           const kitchenWall = sceneId === 'cozinha' && g.part === 'wall-tile';
+          const kitchenSurface = kitchenWall || (sceneId === 'cozinha' && g.part === 'worktop');
           const kitchenDoor = sceneId === 'cozinha' && key === kitchenDoorKey;
           const screen = ensuite && g.part === 'shower-screen';
           const shower = ensuite && g.part === 'shower-tap';
-          const vessel = ensuite && g.part === 'basin';
-          const basin = ensuite && basinModels[baseId(shownSel(rid, 'basin'))];
-          const highMixer = basin && g.part === 'basin-tap';
-          const wardrobe = suite && g.part === 'wardrobe';
+          const basinGroup = bathroom && g.part === 'basin';
+          const basin = bathroom && basinModels[baseId(shownSel(rid, 'basin'))];
+          const basinTap = basin && g.part === 'basin-tap';
           const vanity = bathroom && g.part === 'bath-furniture';
           const door = (attic || sceneId === 'wc_social' || doorView) && g.part === 'interior-door';
           const lever = (attic || (doorView && rid === 'wc-suite')) && g.part === 'door-handle';
@@ -423,17 +479,21 @@ export default function SessionApp({slug}) {
               <span className="dot" style={{background: swatch(sel, finish) || 'transparent'}}/>
               <span className="gl"><b>{label}</b><small>{chosen ? chosen.title : 'Por escolher'}{isPending ? ' · por registar' : ''}{!shown ? ' · não visível nesta vista' : ''}</small></span><span className="chev">{isOpen ? '−' : '+'}</span>
             </button>
-            {isOpen && <div className={wcWalls || kitchenWall ? 'options wall-options' : door || kitchenDoor ? 'options door-options' : wardrobe ? 'options wardrobe-options' : 'options'}>{opts.map(p => <button key={p.id} className="option" aria-pressed={baseId(sel) === p.id}
+            {isOpen && <div className={basinGroup ? 'options basin-options' : floor ? 'options floor-options' : wcWalls || kitchenWall ? 'options wall-options' : door || kitchenDoor ? 'options door-options' : wardrobe ? 'options wardrobe-options' : 'options'}>
+              {opts.map((p,index) => <Fragment key={p.id}>
+                {basinGroup && (index===0 || isInsetBasin(p.id)!==isInsetBasin(opts[index-1].id)) &&
+                  <div className="basin-title">{isInsetBasin(p.id) ? 'De embutir' : 'De pousar'}</div>}
+                {g.part==='floor-dry' && (index===0 || isVinyl(p)!==isVinyl(opts[index-1])) &&
+                  <div className="floor-title">{isVinyl(p) ? <>Vinílicos <span>Quick-Step</span></> : 'Laminados'}</div>}
+                <button className={wardrobe && p.id === flushWardrobe ? 'option flush-wardrobe' : 'option'} aria-pressed={baseId(sel) === p.id}
                 onClick={() => { setFocus(null); choose(rid, g.part, p.id); }}>
-                {kitchenDoor
+                {floor ? <FloorSample product={p}/> : kitchenDoor
                   ? <img src={kitchenDoorSample(p.id)} alt=""/>
-                  : compare && surfacePaint[p.id]
-                  ? <span className="noimg" aria-hidden="true" style={{background:'rgb('+surfacePaint[p.id].join(',')+')'}}/>
-                  : compare && g.part==='floor-dry'
-                  ? <img className="wood-sample" alt="" src={'/catalog/previews/sotao-'+p.id+'.webp'}/>
-                  : <MaterialPreview product={p} kitchenWall={kitchenWall} wcWalls={wcWalls} vanity={vanity} door={door} wardrobe={wardrobe} screen={screen || shower || vessel} lever={lever}/>}
-                {kitchenDoor
+                  : <MaterialPreview product={p} kitchenWall={kitchenWall} wcWalls={wcWalls} vanity={vanity} door={door} wardrobe={wardrobe} screen={screen || shower || basinGroup} lever={lever}/>}
+                {floor ? null : kitchenDoor
                   ? <span><b>{p.color}</b></span>
+                  : kitchenSurface
+                  ? <span><b>{kitchenFinishLabel(p)}</b><small>{!p.ref ? 'Simulação' : kitchenWall ? (p.description === 'Brilhante' ? 'Brilhante' : 'Mate') : p.brand.split(' / ')[0]}</small></span>
                   : compare && !lever
                   ? <span><b>{p.title.replace(/^(Artens |Luxens |Porta |Rodapé )/,'').split(' · ')[0]}</b><small>{p.color}</small></span>
                   : lever && bathHandles[p.id]
@@ -442,27 +502,31 @@ export default function SessionApp({slug}) {
                   ? <span><b>{screenModels[p.id].name} · {screenModels[p.id].finish}</b><small>{p.format.split(' · ')[0]}</small></span>
                   : shower && showerModels[p.id]
                   ? <span><b>{showerModels[p.id].name} · {p.color}</b><small>{showerModels[p.id].control}</small></span>
-                  : vessel && basinModels[p.id]
-                  ? <span><b>{basinModels[p.id].name} · {p.color}</b><small>Ø {basinModels[p.id].diameter} cm</small></span>
+                  : basinGroup && basinModels[p.id]
+                  ? <span><b>{basinModels[p.id].name}</b><small>{basinModels[p.id].inset || p.color}</small></span>
                   : wardrobe && wardrobeModels[p.id]
                   ? <span><b>{wardrobeModels[p.id].name}</b><small>{wardrobeModels[p.id].finish}</small></span>
                   : door ? <span><b>{p.brand.replace(/^Série /, '')}</b><small>{p.color}</small></span>
                   : vanity && vanityModels[p.id]
                   ? <span><b>{vanityModels[p.id].name}</b><small>{p.color}</small></span>
-                  : <span><b>{wcWalls || kitchenWall ? p.title.replace(/ 30 × 60$| · parede$/, '') : toilet ? p.title.split(' · ')[0] : p.title}</b>
-                    <small>{wcWalls || kitchenWall ? (p.description === 'Brilhante' ? 'Brilhante' : 'Mate') : toilet ? p.color+' · '+p.format.split(' × ')[1]+' cm' : <>{p.brand}{p.color ? ` · ${p.color}` : ''}</>}</small>
+                  : <span><b>{wcWalls ? p.title.replace(/ 30 × 60$| · parede$/, '') : toilet ? p.title.split(' · ')[0] : p.title}</b>
+                    <small>{wcWalls ? (p.description === 'Brilhante' ? 'Brilhante' : 'Mate') : toilet ? p.color+' · '+p.format.split(' × ')[1]+' cm' : <>{p.brand}{p.color ? ` · ${p.color}` : ''}</>}</small>
                   </span>}
-              </button>)}
+              </button></Fragment>)}
               {kitchenDoor && <div className="finish-note" aria-live="polite">
                 {chosen?.ref ? <strong>{chosen.title} · Ref. {chosen.ref}</strong>
                   : chosen ? <strong>{chosen.color} · {chosen.description}</strong> : null}
                 {!chosen ? 'Pré-visualização em carvalho natural. Escolhe uma cor para comparar.' :
                   !chosen.ref ? 'Cor simulada. Confirma a amostra e a disponibilidade com o fornecedor.' : 'Porta lisa com o mesmo puxador em todas as cores.'}
               </div>}
-              {kitchenWall && <div className="finish-note" aria-live="polite">
-                {chosen && <strong>{chosen.brand} · Ref. {chosen.ref} · {chosen.format.split(' · ')[0]}</strong>}
+              {kitchenSurface && <div className="finish-note" aria-live="polite">
+                {chosen && <strong>{chosen.ref
+                  ? <>{chosen.brand} · Ref. {chosen.ref} · {chosen.format.split(' · ')[0]}</>
+                  : <>{chosen.title} · {chosen.description.toLowerCase()} · simulação</>}</strong>}
                 {chosen?.id === g.previousProduct?.id && g.previousProduct && 'Escolha anterior guardada. '}
-                Quatro peças de altura inteira na simulação. Juntas ilustrativas.
+                {chosen && !chosen.ref ? chosen.detail : kitchenWall
+                  ? chosen ? 'Quatro peças de altura inteira na simulação. Juntas ilustrativas.' : 'Escolhe uma cerâmica ou uma placa contínua para a parede.'
+                  : chosen?.color || 'Escolhe um acabamento para o ver na bancada.'}
               </div>}
               {screen && <div className="finish-note" aria-live="polite">
                 {chosen && <strong>{chosen.brand} · Ref. {chosen.ref} · {chosen.format}</strong>}
@@ -472,16 +536,21 @@ export default function SessionApp({slug}) {
                 {showerModels[chosen?.id] && <strong>{chosen.brand} · Ref. {chosen.ref} · {showerModels[chosen.id].height}</strong>}
                 Simulação da coluna com chuveiro superior e de mão. Altura e ligações a confirmar em obra.
               </div>}
-              {(vessel || highMixer) && <div className="finish-note" aria-live="polite">
-                {chosen && <strong>{chosen.brand} · Ref. {chosen.ref}{vessel && basin && <> · Ø {basin.diameter} cm</>}</strong>}
-                {vessel && (basin?.enlarged ? 'Cuba de pousar ampliada na simulação. ' : 'Cuba de pousar sobre tampo em pedra. ')}
-                {basin && baseId(shownSel(rid, 'basin-tap')) === lowBasinTap
-                  ? 'A BauEdge S é baixa para esta cuba. A imagem mostra uma torneira alta cromada de referência.'
-                  : 'Confirma a altura e o alcance da bica antes da instalação.'}
+              {(basinGroup || basinTap) && <div className="finish-note" aria-live="polite">
+                {chosen && <strong>{chosen.brand} · Ref. {chosen.ref}{basinGroup && basin &&
+                  <> · {basin.inset ? chosen.format.split(' · ')[0] : 'Ø '+basin.diameter+' cm'}</>}</strong>}
+                {basinGroup && (!basin ? 'Escolhe um lavatório para o veres no móvel.' :
+                  basin.inset ? <>{chosen.color}. {basin.under ? 'Montagem sob tampo a confirmar com o fabricante.' : 'Confirma as medidas e o encaixe no móvel.'}</> :
+                  ensuite && basin.enlarged ? 'Cuba de pousar ampliada na simulação.' : 'Cuba de pousar sobre o tampo.')}
+                {basin && !basin.inset && ensuite && baseId(shownSel(rid,'basin-tap'))===lowBasinTap
+                  ? ' A BauEdge S é baixa para esta cuba. A imagem mostra uma torneira alta cromada de referência.'
+                  : basinTap && (ensuite ? 'Confirma a altura e o alcance da bica antes da instalação.' :
+                    'Nesta vista, a torneira de parede mostra o acabamento escolhido. Confirma a montagem com o fornecedor.')}
               </div>}
               {wardrobe && <div className="finish-note" aria-live="polite">
                 <strong>{model ? model.layout : 'Roupeiro à medida, do chão ao teto'}</strong>
-                {model ? <>Simulação à medida · Dimensões a confirmar em obra<br/>
+                {chosen?.id === flushWardrobe ? 'Do chão ao teto, sem laterais salientes. Profundidade do vão a confirmar em obra.'
+                  : model ? <>Simulação à medida · Dimensões a confirmar em obra<br/>
                   Referência de acabamento · {chosen.brand} {chosen.ref}</>
                   : 'Escolhe um acabamento para o roupeiro da suíte.'}
               </div>}
@@ -489,10 +558,10 @@ export default function SessionApp({slug}) {
                 {chosen && <strong>{chosen.brand} · Ref. {chosen.ref} · {chosen.color}</strong>}
                 {chosen ? 'Ao registar, o puxador aparece nos dois lados da porta.' : 'Escolhe um puxador para ver a porta fechada.'}
               </div>}
-              {compare && <div className="finish-note" aria-live="polite">
+              {floor && <FloorInfo chosen={chosen} rid={rid}/>}
+              {compare && !floor && <div className="finish-note" aria-live="polite">
                 {chosen && <strong>{[chosen.brand,chosen.ref && 'Ref. '+chosen.ref,chosen.format].filter(Boolean).join(' · ')}</strong>}
-                {dining && !chosen && g.part==='floor-dry'?'A vista inicial mostra Carvalho Junia. A escolha só fica guardada ao registar.':
-                  dining && g.part==='window'?'Perfil em antracite. Os estores mantêm o acabamento original.':
+                {dining && g.part==='window'?'Perfil em antracite. Os estores mantêm o acabamento original.':
                   g.part==='window'?'Simulação da cor do perfil nas duas janelas de teto.':
                   door || lever ? 'A escolha aplica-se às duas portas do sótão.' :
                   'Podes comparar o acabamento nas duas vistas antes de o registar.'}
@@ -513,7 +582,7 @@ export default function SessionApp({slug}) {
                   ? 'Montagem suspensa simulada. Confirma com o fornecedor se este modelo permite fixação à parede sem pés.'
                   : 'Móvel suspenso. O lavatório e a torneira podem ser escolhidos à parte.'}
               </div>}
-              {(wcWalls || (ensuite && g.part === 'floor-wet')) && <div className="finish-note" aria-live="polite">
+              {wcWalls && <div className="finish-note" aria-live="polite">
                 {chosen && <strong>{chosen.brand} · {chosen.ref} · {chosen.format.split(' · ')[0]}</strong>}
                 Simulação com juntas a cada 60 cm.
               </div>}
@@ -522,11 +591,10 @@ export default function SessionApp({slug}) {
                 Simulação do modelo suspenso. O tampo pode ser escolhido à parte.
               </div>}
               {seat && <p className="finish-note">A simulação adapta o tampo à sanita. Confirma a forma e as fixações com o fornecedor.</p>}
-              {finish && !screen && !shower && !vessel && !highMixer && !vanity && !toilet && !seat && g.part !== 'wall-paint' && <div className="finish-note">
+              {finish && !screen && !shower && !basinGroup && !basinTap && !vanity && !toilet && !seat && <div className="finish-note">
                 {ensuite && chosen && <strong>{chosen.brand} · Ref. {chosen.ref} · {chosen.format}</strong>}
                 Simulação do acabamento na peça atual. A forma e as medidas variam conforme o modelo.
               </div>}
-              {g.products.some(p => p.id === 'paint-custom') && <label className="picker">Cor à escolha<input type="color" value={customHex(sel) || '#d9d2c5'} onChange={e => choose(rid, g.part, 'paint-custom#' + e.target.value.slice(1), true)}/></label>}
               {isPending
                 ? <button className="register" disabled={busy || !!renderError || registering === pkey(rid, g.part)} onClick={() => register(rid, g.part)}>{registering === pkey(rid, g.part) ? 'A registar…' : 'Registar'}<small>{sel ? `${chosen?.title || 'Esta escolha'} em todas as vistas onde aparece` : 'Remover esta escolha'}</small></button>
                 : sv ? <p className="registered">✓ Registado · aparece em todas as vistas onde se vê</p> : null}
@@ -540,7 +608,7 @@ export default function SessionApp({slug}) {
     {panel === 'vistas' && <aside className="drawer wide">
       <div className="drawer-head"><div><small>A moradia</small><h2>Vistas</h2></div><button className="x" onClick={() => setPanel(null)} aria-label="Fechar">×</button></div>
       {FLOOR_ORDER.filter(f => SHOWN.some(s => s.floor === f)).map(f => <section key={f} className="floor"><h3>{f}</h3><div className="thumbs">{SHOWN.filter(s => s.floor === f).map(s =>
-        <button key={s.id} aria-pressed={s.id === sceneId} onClick={() => { setSceneId(s.id); setFocus(null); setAim(null); setLocked(false); }}><img src={thumbUrl(s.id)} alt="" loading="lazy"/><span>{s.title}<small>{s.detail}</small></span></button>)}</div></section>)}
+        <button key={s.id} aria-pressed={s.id === sceneId} onClick={() => { setSceneId(s.id); setOpen(null); setFocus(null); setAim(null); setLocked(false); }}><img src={thumbUrl(s.id)} alt="" loading="lazy"/><span>{s.title}<small>{s.detail}</small></span></button>)}</div></section>)}
     </aside>}
 
     {panel === 'resumo' && <Summary data={data} products={products} onClose={() => setPanel(null)}/>}
@@ -562,12 +630,12 @@ function Center({children}) { return <div className="center">{children}</div>; }
 function Summary({data, products, onClose}) {
   return <div className="sheet">
     <div className="drawer-head"><div><small>A sua seleção</small><h2>Resumo</h2></div><button className="x" onClick={onClose} aria-label="Fechar">×</button></div>
-    <div className="summary">{data.rooms.map(r => <section key={r.id}><h3>{r.title}</h3><dl>{r.groups.map(g => { const id = r.selection[g.part], p = products.get(baseId(id)); return <div key={g.part}><dt>{g.label}</dt><dd>{p ? <>{p.title}{customHex(id) && <> · {customHex(id)}</>}<small>{p.brand}{p.ref ? ' · ' + p.ref : ''}</small></> : <span className="muted">Por escolher</span>}</dd></div>; })}</dl></section>)}</div>
+    <div className="summary">{data.rooms.map(r => <section key={r.id}><h3>{r.title}</h3><dl>{r.groups.map(g => { const id = r.selection[g.part], p = products.get(baseId(id)); return <div key={g.part}><dt>{g.label}</dt><dd>{p ? <>{p.title}<small>{p.brand}{p.ref ? ' · ' + p.ref : ''}</small></> : <span className="muted">Por escolher</span>}</dd></div>; })}</dl></section>)}</div>
     <p className="muted">As escolhas ficam guardadas neste endereço. Simulação visual: confirme sempre com as amostras físicas.</p>
   </div>;
 }
 
 function Model({data, colors}) {
-  const tints = {}; for (const r of data.rooms) for (const [part, id] of Object.entries(r.selection)) { const hex = id && (customHex(id) || colors[id]); if (hex) (tints[r.id] ??= {})[part] = hex; }
+  const tints = {}; for (const r of data.rooms) for (const [part, id] of Object.entries(r.selection)) { const hex = id && colors[id]; if (hex) (tints[r.id] ??= {})[part] = hex; }
   return <Casa3D tints={tints} focus={{position: [1700, 1000, 900], target: [430, 250, -480]}}/>;
 }

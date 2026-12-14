@@ -65,7 +65,7 @@ export function projectNiche(image) {
   return {rgb,mask};
 }
 
-async function saveMask(mask,name){
+export async function saveMask(mask,name){
   await sharp(mask,{raw:{width:crop.width,height:crop.height,channels:1}})
     .extend({left:crop.left,top:crop.top,right:hd.width-crop.left-crop.width,
       bottom:hd.height-crop.top-crop.height,background:'#000'})

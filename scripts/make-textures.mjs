@@ -2,7 +2,6 @@
    scripts/texture-render.mjs para renderizar cada material nas vistas em vez de pintar uma cor por cima.
    - pavimentos de madeira: texturas geradas por IA (vista de cima, sem perspetiva), em work/tex/<produto>.png
    - cerâmicos (chão e parede): a foto de uma peça do catálogo, repetida em grelha com junta e variação entre peças
-   - tintas: a cor da amostra do catálogo, com um grão muito fino de rolo
    - portas: a folha da porta recortada da foto do catálogo (sem o aro), com o puxador apagado (fica o da foto da vista)
    node scripts/make-textures.mjs */
 import sharp from 'sharp';
@@ -39,17 +38,6 @@ async function tiles(id, wall) {
   await save(id, buf, {w: nx * tw, h: ny * th});
 }
 
-// tinta: cor da amostra (a zona colorida da foto do catálogo, fora do branco e da lata)
-async function paint(id) {
-  const {data, info} = await sharp(img(id)).removeAlpha().resize(300, 300, {fit: 'fill'}).raw().toBuffer({resolveWithObject: true});
-  const px = []; for (let y = 0; y < 90; y++) for (let x = 0; x < 300; x++) { const p = (y * 300 + x) * 3; const s = data[p] + data[p + 1] + data[p + 2]; if (s < 720 && s > 60) px.push([data[p], data[p + 1], data[p + 2]]); }
-  px.sort((a, b) => a[0] + a[1] + a[2] - b[0] - b[1] - b[2]); const c = px[px.length >> 1] || [220, 215, 205];
-  const N = 512, o = Buffer.alloc(N * N * 3); let s = 1;
-  for (let i = 0; i < N * N; i++) { s = (s * 16807) % 2147483647; const n = (s / 2147483647 - 0.5) * 5; for (let k = 0; k < 3; k++) o[i * 3 + k] = Math.max(0, Math.min(255, c[k] + n)); }
-  const buf = await sharp(o, {raw: {width: N, height: N, channels: 3}}).blur(0.7).raw().toBuffer({resolveWithObject: true});
-  await save(id, buf, {w: 1, h: 1, color: c});
-}
-
 // porta: uma faixa limpa da folha (sem aro, sem puxador, sem a sombra da junta), esticada a toda a largura da folha;
 // medida à mão em cada foto do catálogo (2400×2400 px)
 const LEAF = {'porta-holanda-branca': [800, 160, 590, 2170], 'porta-turim-carvalho': [1060, 300, 260, 1780], 'porta-viena-cinza': [1060, 190, 400, 2130]};
@@ -62,7 +50,6 @@ async function door(id) {
 const parts = S.options;
 for (const id of parts['floor-wet']) await tiles(id, false);
 for (const id of parts['wall-tile']) await tiles(id, true);
-for (const id of parts['wall-paint']) await paint(id);
 for (const id of parts['interior-door']) await door(id);
 // madeira gerada por IA: 10 réguas de ~19,2 cm → quadrado de ~1,92 m
 for (const [id, f] of [['floor-lagos', 'work/tex/a.png'], ['floor-okera', 'work/tex/b.png']]) if (existsSync(f)) {

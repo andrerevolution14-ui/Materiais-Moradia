@@ -85,8 +85,8 @@ const basin='M2964 1810 Q3107 1768 3222 1724 Q3446 1772 3755 1795 L3749 1920 L37
 const tapNeck='M3455 1660 L3462 1654 L3464 1674 L3458 1679Z';
 const tap='M3431 1788 L3432 1712 L3397 1730 L3367 1724 V1708 L3429 1681 L3422 1664 L3456 1657 L3461 1678 L3464 1787 Q3455 1798 3431 1788Z M3459.5 1651 L3490 1636 L3494 1632.8 Q3513 1633.6 3531.6 1631.3 C3525 1652.7 3517 1657.7 3488.5 1669.3 L3460.5 1670Z';
 
+export const suiteCeiling=[[roof+' V0 H0Z',mirrorTop],[spots]];
 export const geometry={
-  'wall-paint':[[roof+' V0 H0Z',mirrorTop],[spots]],
   'shower-tray':[[tray],[bowl,screen]],
   'shower-tap':[shower,[screen]],
   'shower-screen':[[screen],[bowl,basin]],

@@ -25,7 +25,10 @@ export default function Casa3D({cutY=null,focus=null,tints=null,src='/models/cas
     const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
     loader.load(src,gltf=>{
       if(disposed)return;const model=gltf.scene;
-      model.traverse(o=>{if(o.isMesh){const ms=Array.isArray(o.material)?o.material:[o.material];ms.forEach(m=>{m.clippingPlanes=[plane];m.clipShadows=false;});}});
+      model.traverse(o=>{if(o.isMesh){const ms=Array.isArray(o.material)?o.material:[o.material];ms.forEach(m=>{
+        m.clippingPlanes=[plane];m.clipShadows=false;
+        if (m.name.startsWith('Pintura mate | branco quente de referência')) m.color.set('#f5f4f1');
+      });}});
       const groups={};model.traverse(o=>{if(!o.isMesh)return;let t=null;for(let p=o;p&&!t;p=p.parent)if(p.userData.room)t=p.userData;if(t&&t.part){o.userData.orig=o.material;(groups[`${t.room}/${t.part}`]??=[]).push(o);}});
       scene.add(model);api.current={THREE,scene,camera,controls,plane,model,renderer,groups,tinted:{}};setState('');setLoaded(true);onReady?.(api.current);
     },e=>{},err=>setState('Não foi possível carregar o modelo 3D.'));
@@ -36,7 +39,7 @@ export default function Casa3D({cutY=null,focus=null,tints=null,src='/models/cas
   useEffect(()=>{const a=api.current;if(!focus||!a.camera)return;a.controls.target.set(...focus.target);a.camera.position.set(...focus.position);a.controls.update();},[focus]);
   useEffect(()=>{
     const a=api.current;if(!loaded||!a.groups)return;
-    const want=new Map();for(const [room,parts] of Object.entries(tints||{}))for(const [part,hex] of Object.entries(parts))if(hex)want.set(`${room}/${part}`,hex);
+    const want=new Map();for(const [room,parts] of Object.entries(tints||{}))for(const [part,hex] of Object.entries(parts))if(hex && part!=='wall-paint')want.set(`${room}/${part}`,hex);
     for(const [key,meshes] of Object.entries(a.groups)){
       const hex=want.get(key),prev=a.tinted[key];
       if(!hex){if(prev){meshes.forEach(m=>{m.material=m.userData.orig;});prev.dispose?.();delete a.tinted[key];}continue;}

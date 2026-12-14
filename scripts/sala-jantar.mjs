@@ -1,7 +1,7 @@
 // Run from the project root with node scripts/sala-jantar.mjs [part ...]
 import sharp from 'sharp';
 import {mkdirSync} from 'node:fs';
-import {surfacePaint,surfaceProducts,atelierUrl} from '../lib/atelier.js';
+import {surfaceProducts,atelierUrl,vinylFloors} from '../lib/atelier.js';
 import {diningRect,diningCamera} from '../lib/dining.js';
 import {groundCoordinates,diningFloor} from './dining-floor.mjs';
 import {wood} from './wood.mjs';
@@ -162,7 +162,7 @@ async function render(scene,geometry) {
         plane[t+2]=lin[level]/.36*(foot*contact*shadow(u,v))**2;
       }
     }
-    for(const id of surfaceProducts['floor-dry']) {
+    for(const id of process.env.VINYL_ONLY ? vinylFloors : surfaceProducts['floor-dry']) {
       const texture=await loadTex(id);
       // The dining camera applies its white balance to the whole frame.
       // Undo it on the timber so both rooms share the same warm light.
@@ -171,33 +171,6 @@ async function render(scene,geometry) {
         const t=3*(p-top*W);
         const color=sampleGround(texture,plane[t],plane[t+1],grid.along,grid.across,grid.eye,2*Math.PI/W);
         return color.map((value,k)=>srgb(value*plane[t+2]*light[k])/balance[k]);
-      });
-    }
-  }
-  if(need('wall-paint')) {
-    const coverage=await matte(geometry.wall,geometry.protect);
-    for(const [x0,y0,x1,y1] of geometry.plants) {
-      // Preserve dark stems and the tiny gaps between backlit leaves.
-      for(let j=Math.floor(y0*S);j<y1*S;j++)for(let i=Math.floor(x0*S);i<x1*S;i++){
-        const p=j*W+i,[r,g,b]=original.subarray(p*3,p*3+3);
-        const foreground=second
-          ? Math.max(clip((g-b-1.1*(r-g)-5)/10),clip(((x0===1034?67:89)-g)/18))
-          : Math.max(clip((g-b-1.23*(r-g)-5)/7),clip(((x0===477 && j/S<595 ? 95 : 117)-g)/18),clip((.69*g-b)/12));
-        coverage[p]=byte(coverage[p]*(1-foreground));
-      }
-    }
-    for(const [id,rgb] of Object.entries(surfacePaint)) {
-      await layer('wall-paint',id,coverage,(x,y,p,edge)=>{
-        const trim=second && x>1598?0:lip(edge);
-        // Keep paint flush with the corrected floor edge at the panorama join.
-        const alpha=edge?clip((edge-trim-y)*S+.55):1;
-        if(!alpha)return;
-        const g=original[3*p+1],sun=clip((g-168)/78);
-        return [...rgb.map((v,k)=>{
-          const old=original[3*p+k];
-          const indirect=(old*.42+g*.58)*v/[204,201,203][k];
-          return mix(indirect,old,.06+.80*sun**2);
-        }),alpha];
       });
     }
   }

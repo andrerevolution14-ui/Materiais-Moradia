@@ -4,7 +4,9 @@ import {readFile} from 'node:fs/promises';
 import sharp from 'sharp';
 
 const json = async name=>JSON.parse(await readFile(new URL('../data/'+name+'.json',import.meta.url)));
-const ceramics = (await json('scope')).roomOptions.cozinha['wall-tile'];
+const kitchenOptions = (await json('scope')).roomOptions.cozinha;
+const ceramics = kitchenOptions['wall-tile'];
+const slabs = ['ceramica-branco-ouro','ceramica-negro-ouro'];
 const layers = (await json('ia-variants')).cozinha;
 const wall = layers['wall-tile'];
 const asset = path=>new URL('../public'+path,import.meta.url).pathname;
@@ -16,10 +18,11 @@ const url = id=>wall.images[id];
 const hd = id=>asset(url(id).replace('/pano/','/pano/hd/'));
 
 test('each kitchen finish has a matching sample, preview and full-size panorama',async()=>{
-  assert.deepEqual(ceramics,['urban-bege-30','certeca-onix-verde','certeca-compacto-parede']);
+  assert.deepEqual(ceramics.slice(0,3),['urban-bege-30','certeca-onix-verde','certeca-compacto-parede']);
+  assert.equal(new Set(ceramics).size,9);
   const kitchen=(await json('room-products')).cozinha;
   for (const id of ceramics) assert.ok(kitchen.includes(id));
-  for (const id of ['urban-branco-30','certeca-bali-grafite']) {
+  for (const id of ['urban-branco-30','certeca-bali-grafite','ceramica-rosa','ceramica-terracota']) {
     assert.ok(wall.images[id] && !ceramics.includes(id), 'previous selections retained outside picker');
     assert.equal((await sharp(hd(id)).metadata()).width,5760);
   }
@@ -34,8 +37,8 @@ test('each kitchen finish has a matching sample, preview and full-size panorama'
   }
 });
 
-test('one continuous course with exactly three fine vertical joints on every kitchen wall',async()=>{
-  for (const id of ceramics) {
+test('one continuous course with exactly three fine vertical joints on tiled kitchen walls',async()=>{
+  for (const id of ceramics.filter(id=>!slabs.includes(id))) {
     const data = await sharp(hd(id)).extract(area).extractChannel(1).raw().toBuffer();
     const at = (x,y)=>data[index(x,y)];
     // Scan the clear span above the accessories for uninterrupted vertical relief.
@@ -54,8 +57,81 @@ test('one continuous course with exactly three fine vertical joints on every kit
       assert.ok(Math.abs(depth/152)<4,id+' row '+y);
     }
     // A second tap or piece of a bottle must not be baked into the wall.
+    const minLevel={'certeca-onix-verde':76,'ceramica-petroleo':62,'ceramica-carvao':32}[id]??110;
     for(let x=669;x<=830;x++)for(let y=144;y<=275;y++)
-      assert.ok(at(x,y)>(id==='certeca-onix-verde'?76:110),id+' at '+x+','+y);
+      assert.ok(at(x,y)>minLevel,id+' at '+x+','+y);
+  }
+});
+
+test('white and black marble replace rose and terracotta with continuous gold-veined slabs',async()=>{
+  const products=await json('products');
+  for(const id of slabs){
+    assert.ok(ceramics.includes(id));
+    const product=products.find(item=>item.id===id);
+    assert.equal(product.thumb,url(id).replace('/pano/ia/cozinha/','assets/previews/'));
+    const pixels=await sharp(hd(id)).extract(area).removeAlpha().raw().toBuffer();
+    const green=(x,y)=>pixels[3*index(x,y)+1];
+    for(const x of [303,498,727]){
+      let seam=0;
+      for(let y=102;y<140;y++) seam+=(green(x-2,y)+green(x+2,y))/2-green(x,y);
+      assert.ok(Math.abs(seam/38)<3,id+' joint at '+x);
+    }
+    let gold=0,light=0,count=0;
+    for(let y=112;y<255;y++)for(let x=437;x<753;x++){
+      const i=3*index(x,y);
+      if(pixels[i]-pixels[i+2]>55)gold++;
+      light+=pixels[i+1];
+      count++;
+    }
+    assert.ok(gold>120 && gold<count*.06,id+' fine gold veins');
+    assert.ok(id==='ceramica-branco-ouro' ? light/count>190 : light/count<55,id+' ground tone');
+  }
+});
+
+test('nine kitchen worktops have matching samples, preview and full-size layers',async()=>{
+  const {worktop}=kitchenOptions,allowed=(await json('room-products')).cozinha;
+  assert.equal(new Set(worktop).size,9);
+  const products=await json('products');
+  for(const [part,ids] of Object.entries(kitchenOptions))for(const id of ids){
+    const p=products.find(product=>product.id===id);
+    assert.ok(allowed.includes(id) && p?.part===part,id);
+    if(!p.ref){
+      assert.equal(p.price,null);
+      assert.equal(p.brand,'Simulação de cor');
+      assert.match(p.detail,/disponibilidade/);
+    }
+  }
+  for(const id of worktop){
+    const file=layers.worktop.images[id];
+    for(const [path,w] of [[file,1774],[file.replace('/pano/','/pano/hd/'),5760]]){
+      const m=await sharp(asset(path)).metadata();
+      assert.deepEqual([m.width,m.height],[w,w/2],id);
+    }
+    const preview=await sharp(asset('/catalog/previews/worktop--'+id+'.webp')).metadata();
+    assert.ok(preview.width>=320,id);
+  }
+  const shades=await Promise.all(['bancada-preto-mate','kitchen-silestone-marquina'].map(async id=>{
+    const layer=asset(layers.worktop.images[id].replace('/pano/','/pano/hd/'));
+    const tile=await sharp(layer).extract({left:2685,top:1591,width:185,height:14}).extractChannel(1).raw().toBuffer();
+    return {mean:tile.reduce((a,b)=>a+b)/tile.length, peak:Math.max(...tile)};
+  }));
+  assert.ok(shades.every(s=>s.mean<64));
+  assert.ok(shades[1].peak>shades[0].peak+40,'Marquina includes bright veins or reflections');
+});
+
+test('the new worktops protect the basin, cabinets and accessories with and without wall tiles',async()=>{
+  const {masks,wallMask}=layers.worktop;
+  assert.deepEqual(Object.keys(masks),kitchenOptions.worktop.slice(3));
+  for(const name of new Set([...Object.values(masks),wallMask])){
+    const alpha=await sharp(asset('/pano/masks/cozinha/'+name+'.png')).extract(area).extractChannel(0).raw().toBuffer();
+    for(const [x,y] of [[599,305],[191,190],[866,366],[982,181],[319,329],[287,243]]){
+      assert.equal(alpha[index(x,y)],0,name+' '+x+','+y);
+    }
+    for(const [x,y] of [[210,278],[370,320],[734,335],[866,348],[893,349]])assert.equal(alpha[index(x,y)],255,name+' '+x+','+y);
+    assert.equal(alpha[index(868,300)],name===wallMask?255:0);
+  }
+  for(const part of ['wall-tile','sink','sink--janus','kitchen-tap']){
+    assert.ok(Object.keys(layers).indexOf(part)>Object.keys(layers).indexOf('worktop'));
   }
 });
 

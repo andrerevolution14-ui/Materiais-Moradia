@@ -1,5 +1,7 @@
 # Lavatórios da suíte
 
+Ver também os [lavatórios de embutir da suíte e da WC social](EMBUTIR.md).
+
 O gerador de imagens integrado criou os elementos para esta simulação a partir da [vista original](orig-sink.jpg) e das referências de produto. Os ficheiros de trabalho ficam fora da pasta pública. Os recortes que o configurador usa mantêm o enquadramento do panorama.
 
 A cuba branca Sanitana Urban Red tem 45 cm de diâmetro no catálogo. As cubas Studio preta e bege têm 37 cm de diâmetro e 12 cm de altura no catálogo. Ambas aparecem ampliadas na simulação, com a mesma largura e o mesmo eixo de escoamento. A imagem serve para comparar acabamentos. Para instalar as peças é necessário confirmar as medidas e o alcance da bica.

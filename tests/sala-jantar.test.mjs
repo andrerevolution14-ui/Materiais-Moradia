@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import sharp from 'sharp';
+import {plasterMask} from './plaster-mask.mjs';
 import {surfaceProducts,atelierUrl} from '../lib/atelier.js';
 import {diningFloor,groundCoordinates} from '../scripts/dining-floor.mjs';
 import {project,panoramaLens} from '../lib/panoramaLens.js';
@@ -41,7 +42,7 @@ test('Both dining panoramas are selectable and linked by points on the floor',as
   }
 });
 
-test('The four visible surfaces are independent and every finish covers its own point',async()=>{
+test('The selectable surfaces are independent and every finish covers its own point',async()=>{
   const allowed=JSON.parse(read('data/room-products.json')).sala;
   for(const name of names) {
     const choices={};
@@ -64,9 +65,11 @@ test('The four visible surfaces are independent and every finish covers its own 
         assert.ok(x>22 && x<w-right-22 && y>22 && y<h-22,name+' '+part+' '+w);
       }
     }
-    assert.equal(layers().length,4);
-    choices.skirting=null;
+    choices['wall-paint']='paint-sage';
     assert.equal(layers().length,3);
+    assert.equal(layers().some(layer=>layer.part==='wall-paint'),false);
+    choices.skirting=null;
+    assert.equal(layers().length,2);
   }
 });
 
@@ -76,7 +79,7 @@ test('Walls and floors stop at furniture, plants, slats, lights and stair noses'
     ['sala_jantar_posicao2',[[1180,389],[730,413],[986,458],[815,345],[891,491],[1060,533]],[[726,582],[991,757],[769,834],[1153,635],[1302,607],[1063,539],[981,572]]]
   ]) {
     for(const [part,points] of [['wall-paint',wallPoints],['floor-dry',floorPoints]]) {
-      const mask=await coverage(scene,part);
+      const mask=part==='wall-paint' ? await plasterMask(scene,1774) : await coverage(scene,part);
       for(const [x,y] of points) assert.ok(mask(x,y)<40,[scene,part,x,y].join(' '));
     }
   }

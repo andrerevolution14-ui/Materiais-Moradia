@@ -10,7 +10,7 @@ export default function Home() {
     <form className="login-form" onSubmit={go}>
       <a className="mark" href="/">DOMAINE <i>XXV</i></a>
       <div><small className="eyebrow">Acabamentos</small><h1>Escolha os materiais da sua moradia</h1>
-        <p className="muted">Percorra a casa em 360°, divisão a divisão, e veja cada pavimento, tinta e cerâmica aplicados no lugar. As suas escolhas ficam guardadas.</p></div>
+        <p className="muted">Percorra a casa em 360° e compare os pavimentos, as cerâmicas e os móveis em cada divisão. As suas escolhas ficam guardadas.</p></div>
       <label className="field"><span>O seu endereço pessoal</span><input type="text" value={code} onChange={e => setCode(e.target.value)} placeholder="ex.: bruno" autoCapitalize="none" autoComplete="off"/></label>
       <button className="btn big" disabled={!code.trim()}>Entrar</button>
       <small className="muted">Não tem endereço? Peça-o ao seu consultor. · <a href="/admin">Área do consultor</a></small>

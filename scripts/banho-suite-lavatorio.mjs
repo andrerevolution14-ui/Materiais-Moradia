@@ -2,7 +2,7 @@
 // sections of the actual sphere, with the same UV grid as the cabinet.
 import sharp from 'sharp';
 import {geometry,walkIn,matte,W} from './banho-suite-outline.mjs';
-import {bathroomRect,bathroomPatch,screenPreview} from '../lib/suiteBathroom.js';
+import {basinModels,bathroomRect,bathroomPatch,screenPreview,isInsetBasin,lowBasinTap} from '../lib/suiteBathroom.js';
 
 const dir='scripts/variants/banho-suite/lavatorio/';
 const width=1448,height=1086,frame={width,height,left:0,top:0};
@@ -72,8 +72,14 @@ export async function writeBasinBack(id,tiles){
     if(tiles)return [tiles,p*3,a];
     // Match the warmer illuminated area of the original wall under the spout.
     const k=offset(x,d>0?Math.max(y,rail(x)+6):Math.min(y,rail(x)-6));
-    const fill=smooth((x-635)/83)*smooth((875-x)/100)*smooth((y-214)/42);
-    return [[background[k]+14*fill,background[k+1]+12*fill,background[k+2]+9*fill],0,a];
+    if(d<0)return [background,k,a];
+    // With short mixers the whole lit strip below the mirror is exposed.
+    // Fade the repair into the wall light instead of leaving a warm outline.
+    const fill=smooth((x-630)/55)*smooth((915-x)/68);
+    const falloff=clamp((x-735)/144);
+    const shadow=18*Math.exp(-d/28)+6*smooth((y-290)/65);
+    const light=[248-23*falloff,224-27*falloff,204-25*falloff];
+    return [light.map((v,c)=>background[k+c]*(1-fill)+(v-shadow)*fill),0,a];
   },2);
 }
 
@@ -179,10 +185,62 @@ async function renderBowl(id,top,deck,soap){
   await sharp(dir+m.file+'.png').extract(crop)
     .resize(460,400).webp({quality:95}).toFile('public'+screenPreview(id));
 }
+// A recessed sink exposes the whole stem and a thin contact shadow. The
+// standing taps reuse the same fittings as the vessels above. The shorter
+// mixer has its own silhouette and reflection, both behind the mirror rail.
+async function deckTap(id){
+  const low=id===lowBasinTap;
+  const {source,outline}=low?{
+    source:'bauedge',
+    outline:[
+      'M818 402V341L775 351L774 358Q754 357 742 351L744 346Q734 344 734 329L818 292V263Q760 276 759 260L818 239Q846 232 878 239V282L874 290L878 292L877 402Q850 418 818 402Z',
+      'M903 216L904 184L977 169L1001 171L998 176L958 188L956 224Z'
+    ]
+  }:taps[id==='torneira-hao'?'cromado':'preto'];
+  const rgb=await read(source),mask=await matte(outline,[],frame);
+  const foot=low?30:18,center=low?847:849;
+  const stem=source==='branco'?851:848;
+  await bake('basin-deck-tap',id,(x,y)=>{
+    const reflected=x>878;
+    const v=reflected?y:low?y+18:Math.min(y,283);
+    if(reflected&&y>=rail(x)-1)return;
+    const k=offset(x,v);
+    const t=clamp((y-283)/103);
+    const dx=(x-(stem+(center-stem)*t))/foot, end=386+7*Math.sqrt(clamp(1-dx*dx));
+    if(low||reflected||y<283){
+      if(mask[k/3])return [rgb,k,mask[k/3]/255];
+    }else if(Math.abs(dx)<1 && y<end){
+      const sample=offset(stem+dx*16,v);
+      return [rgb,sample,1];
+    }
+    const shadow=Math.exp(-(((x-center)/(foot+6))**2+((y-389)/9)**2));
+    if(shadow>.002)return [[53,35,23],0,shadow*.5];
+  },4);
+}
+
+async function renderInset(id,deck,soap){
+  const file=basinModels[id].name.toLowerCase();
+  const rgb=await read(file);
+  await bake('basin',id,(x,y,i)=>{
+    const k=offset(x,y);
+    const a=Math.max(soap[k/3]||0,deck[i]);
+    if(a)return [rgb,k,a/255];
+  });
+  await sharp(dir+file+'.png').extract({left:218,top:82,width:1035,height:900})
+    .resize(460,400).webp({quality:95}).toFile('public'+screenPreview(id));
+}
+
 export async function renderBasins(ids){
   const deck=await matte([walkIn.basin],[],bathroomRect('basin'));
   const soap=await matte(bottle,[],frame);
-  const top=await read('tampo');
-  for(const id of Object.keys(taps))await mixer(id);
-  for(const id of ids)await renderBowl(id,top,deck,soap);
+  if(ids.some(isInsetBasin)){
+    for(const id of [lowBasinTap,'torneira-hao','torneira-hao-preta'])await deckTap(id);
+    for(const id of ids.filter(isInsetBasin))await renderInset(id,deck,soap);
+  }
+  const raised=ids.filter(id=>!isInsetBasin(id));
+  if(raised.length){
+    const top=await read('tampo');
+    for(const id of Object.keys(taps))await mixer(id);
+    for(const id of raised)await renderBowl(id,top,deck,soap);
+  }
 }
