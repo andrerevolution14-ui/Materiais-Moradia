@@ -1,13 +1,21 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {SHOWN} from '../lib/scenes.js';
+import scope from '../data/scope.json' with {type:'json'};
 import {sessionPath, selected, restoreDrafts, withDraft, visitIndex} from '../lib/visit.js';
 
 const part = 'interior-door';
 const room = {id:'wc-suite',selection:{[part]:'oak'},groups:[{part,products:[{id:'oak'},{id:'white'}]}]};
 const key = 'wc-suite/interior-door';
 
-test('a pasted link keeps the scene and never navigates to another origin',()=>{
-  assert.equal(sessionPath('  https://example.org/Moradia-X/?a=2#banho_suite  '),'/moradia-x#banho_suite');
+test('the kitchen opens the tour, followed by every other view in presentation order',()=>{
+  assert.deepEqual(SHOWN.map(view=>view.id),['cozinha',...scope.scenes.filter(id=>id!=='cozinha')]);
+});
+
+test('pasted links discard previous rooms and never navigate to another origin',()=>{
+  assert.equal(sessionPath('  https://example.org/Moradia-X/?a=2#banho_suite  '),'/moradia-x');
+  assert.equal(sessionPath('Casa-1#wc_social'),'/casa-1');
+  assert.equal(sessionPath('/Casa-1?pedido=wc_social#suite'),'/casa-1');
   assert.equal(sessionPath('Casa-1'),'/casa-1');
   assert.equal(sessionPath('//example.org/a#//x'),'/a');
   assert.equal(sessionPath(' '),null);
