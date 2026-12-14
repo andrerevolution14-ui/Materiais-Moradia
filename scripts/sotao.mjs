@@ -1,7 +1,9 @@
 // Run from the repository root with node scripts/sotao.mjs [bilhar|chegada] [part ...]
+import {wood} from './wood.mjs';
+import {vinylFloors} from '../lib/atelier.js';
 import sharp from 'sharp';
 import {mkdirSync,readFileSync} from 'node:fs';
-import {atticRect,atticUrl,atticProducts,atticPaint} from '../lib/attic.js';
+import {atticRect,atticUrl,atticProducts} from '../lib/attic.js';
 import {bathHandles} from '../lib/suiteDoors.js';
 import {geometry,doors,skylights,baseboard} from './sotao-recortes.mjs';
 
@@ -57,21 +59,6 @@ async function installTable(base) {
   }
   return protect;
 }
-async function wood(id) {
-  const path='public/textures/'+id;
-  const {w,h}=JSON.parse(readFileSync(path+'.json','utf8')),levels=[];
-  for(const density of [680,340,170,85,42]) {
-    const width=Math.round(w*density),height=Math.round(h*density);
-    levels.push({width,height,data:await sharp(path+'.jpg').resize(width,height,{fit:'fill'}).removeAlpha().raw().toBuffer()});
-  }
-  return (x,y,level,k)=>{
-    const {width,height,data}=levels[level];
-    const u=((x/w)%1+1)%1*width,v=((y/h)%1+1)%1*height;
-    const a=Math.floor(u),b=Math.floor(v),i=(b*width+a)*3+k;
-    const dx=a===width-1?3-3*width:3,dy=b===height-1?(1-height)*width*3:width*3;
-    return mix(mix(data[i],data[i+dx],u-a),mix(data[i+dy],data[i+dy+dx],u-a),v-b);
-  };
-}
 async function render(scene,parts) {
   const b=scene==='sotao_bilhar';
   const need=part=>!parts.length||parts.includes(part);
@@ -126,9 +113,11 @@ async function render(scene,parts) {
     if(lower)for(let p=0;p<coverage.length;p++)coverage[p]=Math.max(coverage[p],lower[p]);
     const light=await raw(original).blur(13).extractChannel(1).raw().toBuffer();
     for(const [index,id] of atticProducts['floor-dry'].entries()) {
+      if(process.env.VINYL_ONLY && !vinylFloors.includes(id))continue;
       const sample=await wood(id);
-      if(b)await sharp('public/textures/'+id+'.jpg').resize(360,270).webp({quality:90}).toFile('public/catalog/previews/sotao-'+id+'.webp');
-      const tint=[[171,123,82],[218,183,149],[76,52,43]][index];
+      if(b&&!vinylFloors.includes(id))await sharp('public/textures/'+id+'.jpg').resize(360,270).webp({quality:90}).toFile('public/catalog/previews/sotao-'+id+'.webp');
+      const tint=[[171,123,82],[218,183,149],[76,52,43]][index] ??
+        [...await sharp('public/textures/'+id+'.jpg').resize(1,1).raw().toBuffer()];
       await layer('floor-dry',id,coverage,(x,y,p,line)=>{
         const stairs=lower?.[p]>0;
         if(!stairs && y<line-.25)return;
@@ -158,33 +147,11 @@ async function render(scene,parts) {
         return [1.035,.976,.91].map((c,k)=>sample(u,v,level,k)*c*shading);
       },b&&index===0);
     }
-    if(b) {
+    if(b&&!process.env.VINYL_ONLY) {
       const out='sotao_bilhar-v2';
       await raw(base).webp(webp).toFile('public/pano/hd/'+out+'.webp');
       await raw(base).resize(1774).webp({quality:91}).toFile('public/pano/'+out+'.webp');
       await raw(base).resize(640).jpeg({quality:87}).toFile('public/pano/'+out+'-thumb.jpg');
-    }
-  }
-  if(need('wall-paint')) {
-    const coverage=await matte(mask.wall);
-    const stairWall=b?null:await matte(mask.stairWall);
-    if(stairWall)for(let p=0;p<coverage.length;p++)coverage[p]=Math.max(coverage[p],stairWall[p]);
-    for(const [id,color] of Object.entries(atticPaint)) {
-      await layer('wall-paint',id,coverage,(x,y,p,line)=>{
-        if(b) {
-          if((x<735||x>902)&&y>=line-mask.trim(x,y))return;
-        } else {
-          if(lower[p]>64)return;
-          if(stairWall[p]<64 && y>=line-mask.trim(x,y))return;
-        }
-        // Keep individual fronds, including the negative space behind them.
-        const foliage=b?x>950&&x<998&&y>397&&y<437:x>597&&x<643&&y>360&&y<411;
-        if(foliage && (original[3*p]<original[3*p+1]*1.14 && original[3*p+1]>original[3*p+2]*1.27 || original[3*p+1]<88))return;
-        const l=original[p*3+1];
-        // White bounce and direct lamp reflections keep their original colour.
-        const bounce=.11+.84*clip((l-178)/68)**1.45;
-        return color.map((v,k)=>original[3*p+k]*mix(v/227,1,bounce));
-      });
     }
   }
   if(need('skirting')) {

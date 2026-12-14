@@ -1,5 +1,7 @@
 'use client';
 import {useEffect, useRef, useState} from 'react';
+import {panoramaLens,project} from '../lib/panoramaLens';
+export {project};
 
 /* Visualizador 360° equiretangular em WebGL.
    Convenção (igual à visita): yaw 0 = centro da imagem, positivo para a direita; pitch positivo para cima; ângulos em radianos.
@@ -7,7 +9,7 @@ import {useEffect, useRef, useState} from 'react';
 const VS = `attribute vec2 p;varying vec2 s;void main(){s=p;gl_Position=vec4(p,0.,1.);}`;
 /* Amostragem bicúbica (Catmull-Rom, 9 leituras) em vez da bilinear, e um ligeiro reforço de nitidez:
    os panoramas têm pouca resolução para 360°, por isso cada píxel é ampliado e a bilinear deixa tudo desfocado. */
-const FS = `precision highp float;varying vec2 s;uniform sampler2D t;uniform float yaw,pitch,tx,ty;uniform vec2 ts;
+const FS = `precision highp float;varying vec2 s;uniform sampler2D t;uniform float yaw,pitch,tx,ty,shift;uniform vec3 balance;uniform vec2 ts;
 vec3 samplePano(vec2 uv){return texture2D(t,vec2(fract(uv.x),clamp(uv.y,.5/ts.y,1.-.5/ts.y))).rgb;}
 vec3 cr(vec2 uv){vec2 sp=uv*ts,t1=floor(sp-.5)+.5,f=sp-t1;
 vec2 w0=f*(-.5+f*(1.-.5*f)),w1=1.+f*f*(-2.5+1.5*f),w2=f*(.5+f*(2.-1.5*f)),w3=f*f*(-.5+.5*f),w12=w1+w2;
@@ -15,27 +17,26 @@ vec2 p0=(t1-1.)/ts,p3=(t1+2.)/ts,p12=(t1+w2/w12)/ts;
 vec3 r=samplePano(vec2(p0.x,p0.y))*w0.x*w0.y+samplePano(vec2(p12.x,p0.y))*w12.x*w0.y+samplePano(vec2(p3.x,p0.y))*w3.x*w0.y
 +samplePano(vec2(p0.x,p12.y))*w0.x*w12.y+samplePano(vec2(p12.x,p12.y))*w12.x*w12.y+samplePano(vec2(p3.x,p12.y))*w3.x*w12.y
 +samplePano(vec2(p0.x,p3.y))*w0.x*w3.y+samplePano(vec2(p12.x,p3.y))*w12.x*w3.y+samplePano(vec2(p3.x,p3.y))*w3.x*w3.y;return r;}
-void main(){vec3 r=vec3(s.x*tx,s.y*ty,1.);float cp=cos(pitch),sp=sin(pitch),cy=cos(yaw),sy=sin(yaw);
+void main(){vec3 r=vec3(s.x*tx,s.y*ty+shift,1.);float cp=cos(pitch),sp=sin(pitch),cy=cos(yaw),sy=sin(yaw);
 float l=cp*r.y+sp*r.z,h=-sp*r.y+cp*r.z,c=cy*r.x+sy*h,f=-sy*r.x+cy*h;float n=length(vec3(c,l,f));
 vec2 uv=vec2(fract(.5+atan(c,f)/6.2831853),.5-asin(clamp(l/n,-1.,1.))/3.1415927);
 vec3 a=cr(uv);vec2 d=1./ts;vec3 b=(samplePano(uv+vec2(d.x,0.))+samplePano(uv-vec2(d.x,0.))+samplePano(uv+vec2(0.,d.y))+samplePano(uv-vec2(0.,d.y)))*.25;
-gl_FragColor=vec4(clamp(a+clamp((a-b)*.12,vec3(-.018),vec3(.018)),0.,1.),1.);}`;
+gl_FragColor=vec4(clamp((a+clamp((a-b)*.12,vec3(-.018),vec3(.018)))*balance,0.,1.),1.);}`;
 /* Zoom máximo (campo de visão mínimo, em graus): 80 com os panoramas pequenos (1774×887), que abaixo disso ficam desfocados;
    quem usa as versões HD passa minFov mais baixo. */
 const MIN_FOV = 80;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 
-export function project(view, w, h, yaw, pitch) {
-  const tx = Math.tan(view.fov * Math.PI / 360) * Math.min(1, w / h / 1.4473684), ty = tx * h / w;
-  const c = Math.sin(yaw) * Math.cos(pitch), l = Math.sin(pitch), f = Math.cos(yaw) * Math.cos(pitch);
-  const cy = Math.cos(view.yaw), sy = Math.sin(view.yaw), cp = Math.cos(view.pitch), sp = Math.sin(view.pitch);
-  const rx = cy * c - sy * f, hh = sy * c + cy * f, ry = cp * l - sp * hh, rz = sp * l + cp * hh;
-  if (rz <= 0.05) return null;
-  return {x: (0.5 + 0.5 * rx / rz / tx) * w, y: (0.5 - 0.5 * ry / rz / ty) * h};
-}
-
-export default function Pano({source, version = 0, view: initial, target, locked = false, minFov = MIN_FOV, insetPanel = false, hotspots = [], onHotspot, labelFor, points = [], onPoint, className, children}) {
+export default function Pano({source, version = 0, view: initial, target, locked = false, minFov = MIN_FOV, insetPanel = false, hotspots = [], onHotspot, labelFor, points = [], onPoint, className, children, exportName}) {
+  const ready = !!source;
+  const [exporting,setExporting] = useState(false), [exportError,setExportError] = useState(false);
+  const [photo,setPhoto] = useState(null), preview = useRef(null);
+  useEffect(() => {
+    if (!photo) return;
+    preview.current.showModal();
+    return () => URL.revokeObjectURL(photo.url);
+  }, [photo]);
   const host = useRef(null), canvas = useRef(null), gl = useRef(null), view = useRef({yaw: 0, pitch: 0, fov: 100}), raf = useRef(0), anim = useRef(0), minF = useRef(minFov), lock = useRef(locked);
   const maxF = useRef(118);
   minF.current = minFov; lock.current = locked;
@@ -45,8 +46,10 @@ export default function Pano({source, version = 0, view: initial, target, locked
   function draw() {
     const g = gl.current, c = canvas.current; if (!g || !c) return;
     const w = c.width, h = c.height, v = view.current;
-    const tx = Math.tan(v.fov * Math.PI / 360) * Math.min(1, w / h / 1.4473684);
-    g.viewport(0, 0, w, h); g.uniform1f(g.u.yaw, v.yaw); g.uniform1f(g.u.pitch, v.pitch); g.uniform1f(g.u.tx, tx); g.uniform1f(g.u.ty, tx * h / w);
+    const lens = panoramaLens(v,w,h);
+    g.viewport(0, 0, w, h); g.uniform1f(g.u.yaw, v.yaw); g.uniform1f(g.u.pitch,lens.pitch);
+    g.uniform1f(g.u.tx,lens.tx); g.uniform1f(g.u.ty,lens.ty); g.uniform1f(g.u.shift,lens.shift);
+    g.uniform3fv(g.u.balance,v.balance || [1,1,1]);
     g.drawArrays(g.TRIANGLES, 0, 6);
   }
 
@@ -69,7 +72,7 @@ export default function Pano({source, version = 0, view: initial, target, locked
       g.useProgram(pr);
       b = g.createBuffer(); g.bindBuffer(g.ARRAY_BUFFER, b); g.bufferData(g.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]), g.STATIC_DRAW);
       const a = g.getAttribLocation(pr, 'p'); g.enableVertexAttribArray(a); g.vertexAttribPointer(a, 2, g.FLOAT, false, 0, 0);
-      g.u = Object.fromEntries(['yaw', 'pitch', 'tx', 'ty', 'ts'].map(k => [k, g.getUniformLocation(pr, k)]));
+      g.u = Object.fromEntries(['yaw', 'pitch', 'tx', 'ty', 'ts', 'shift', 'balance'].map(k => [k, g.getUniformLocation(pr, k)]));
       tex = g.createTexture(); g.bindTexture(g.TEXTURE_2D, tex);
       [[g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE], [g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE], [g.TEXTURE_MIN_FILTER, g.LINEAR], [g.TEXTURE_MAG_FILTER, g.LINEAR]].forEach(([k, v]) => g.texParameteri(g.TEXTURE_2D, k, v));
       // A valid 1×1 texture prevents incomplete-texture errors before the image arrives.
@@ -92,22 +95,24 @@ export default function Pano({source, version = 0, view: initial, target, locked
 
   useEffect(() => {
     const g = gl.current; if (!g || g.isContextLost()) return;
-    if (!source) { g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, 1, 1, 0, g.RGBA, g.UNSIGNED_BYTE, new Uint8Array([18, 18, 18, 255])); g.uniform2f(g.u.ts, 1, 1); redraw(); return; }
+    // Keep the previous frame behind the loading veil until the new room is ready.
+    if (!source) return;
     try {
       g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, source);
       if (g.getError() !== g.NO_ERROR) throw new Error('A imagem excede a memória disponível. Volte a abrir a vista.');
       g.uniform2f(g.u.ts, source.width || source.naturalWidth, source.height || source.naturalHeight); setRenderError(''); redraw();
     } catch (e) { setRenderError(e.message); }
   }, [source, version, contextVersion]);
-  useEffect(() => { if (initial) { maxF.current=118; view.current = {...initial}; redraw(); } }, [initial]);
+  useEffect(() => { if (initial && ready) { maxF.current=118; view.current = {...initial}; redraw(); } }, [initial,ready]);
 
   /* Normalmente a câmara só roda. Elementos que ocupam toda a altura
      podem definir fit para enquadrar o conjunto no espaço disponível. */
   useEffect(() => {
-    const c = canvas.current; if (!target || !c) return;
+    const c = canvas.current; if (!target || !c || !ready) return;
     const r = host.current.getBoundingClientRect(), W = r.width || 1, H = r.height || 1;
     const drawer = host.current.parentElement?.querySelector('.drawer')?.getBoundingClientRect();
-    const inset = drawer ? (drawer.width < W * .7 ? {right: r.right - drawer.left} : {bottom: r.bottom - drawer.top}) : {};
+    const inset = drawer && drawer.left < r.right && drawer.top < r.bottom
+      ? (drawer.width < W * .7 ? {right: r.right - drawer.left} : {bottom: r.bottom - drawer.top}) : {};
     const ri = inset.right || 0;
     const top = host.current.parentElement?.querySelector('.topbar')?.getBoundingClientRect();
     const ti = top ? Math.max(0, top.bottom - r.top) + 12 : 0;
@@ -123,13 +128,13 @@ export default function Pano({source, version = 0, view: initial, target, locked
     const from = {...view.current}, dy = wrap(to.yaw - from.yaw), t0 = performance.now(), D = matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 700;
     const step = now => {
       const e = Math.min(1, (now - t0) / D), s = e < 0.5 ? 4 * e * e * e : 1 - (-2 * e + 2) ** 3 / 2;
-      view.current = {yaw: wrap(from.yaw + dy * s), pitch: from.pitch + (to.pitch - from.pitch) * s, fov: from.fov + (to.fov - from.fov) * s};
+      view.current = {...from, yaw: wrap(from.yaw + dy * s), pitch: from.pitch + (to.pitch - from.pitch) * s, fov: from.fov + (to.fov - from.fov) * s};
       draw(); tick(n => n + 1);
       if (e < 1) anim.current = requestAnimationFrame(step);
     };
     cancelAnimationFrame(anim.current); anim.current = requestAnimationFrame(step);
     return () => cancelAnimationFrame(anim.current);
-  }, [target, size[0], size[1]]);
+  }, [target, ready, size[0], size[1]]);
 
   /* Arrastar para olhar, roda e pinça para aproximar, setas no teclado. */
   useEffect(() => {
@@ -151,10 +156,36 @@ export default function Pano({source, version = 0, view: initial, target, locked
 
   const [w, h] = size;
   const changeZoom = factor => { cancelAnimationFrame(anim.current); view.current.fov = clamp(view.current.fov * factor, minF.current, maxF.current); redraw(); };
-  const reset = () => { cancelAnimationFrame(anim.current); view.current = {...initial, fov: 118}; redraw(); };
+  const reset = () => { cancelAnimationFrame(anim.current); maxF.current=118; view.current = {...initial}; redraw(); };
+  function downloadView() {
+    if (!gl.current || !ready || !exportName || exporting) return;
+    setExporting(true); setExportError(false);
+    // Draw and copy in the same frame. The WebGL context can discard its
+    // back buffer after presentation and never needs to retain extra copies.
+    try {
+      draw();
+      canvas.current.toBlob(blob => {
+        setExporting(false);
+        if (!blob) { setExportError(true); return; }
+        setPhoto({url:URL.createObjectURL(blob), name:exportName+'.jpg'});
+      },'image/jpeg',.96);
+    } catch { setExportError(true); setExporting(false); }
+  }
   return <div ref={host} className={'pano ' + (className || '')}>
     <canvas ref={canvas} tabIndex={0} aria-label="Vista 360°: arraste para olhar em redor" data-panorama-width={source?.width || source?.naturalWidth || 0}/>
     {renderError && <div className="pano-error" role="alert">{renderError}</div>}
+    {exportName && !renderError && <button className="download-view" disabled={exporting} onClick={downloadView}>
+      {exportError ? 'Tentar novamente' : exporting ? 'A preparar…' : 'Guardar imagem'}
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>
+    </button>}
+    {photo && <dialog ref={preview} className="view-photo" aria-label="Imagem da visita"
+      onClose={()=>setPhoto(null)} onKeyDown={e=>e.stopPropagation()}>
+      <img src={photo.url} alt="Enquadramento da divisão sem controlos"/>
+      <div>
+        <button onClick={()=>preview.current.close()}>Voltar à visita</button>
+        <a className="btn" href={photo.url} download={photo.name}>Descarregar JPG</a>
+      </div>
+    </dialog>}
     <div className={'pano-controls' + (insetPanel ? ' panel-open' : '')} role="group" aria-label="Controlos da vista">
       <button onClick={reset} aria-label="Voltar à vista geral">Vista geral</button>
       <span className="control-divider"/>

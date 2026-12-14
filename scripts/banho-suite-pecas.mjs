@@ -51,7 +51,6 @@ for(const [part,[paths,exclude]] of Object.entries(geometry)){
 async function renderPart(part,paths,exclude){
   const rect=bathroomRect(part);
   const {width,height,left,top}=rect;
-  const paint=part==='wall-paint';
   const metal=part.endsWith('-tap');
   const src=await sharp(root+'/hd/banho_suite.webp').extract(rect).removeAlpha().raw().toBuffer();
   const alpha=await matte(paths,exclude,rect);
@@ -73,10 +72,6 @@ async function renderPart(part,paths,exclude){
         glint=clamp((l-54)/72)*(dark?39:59);
         warmth=gold?.08:.13;
         if(product==='torneira-bauedge-cromada')factor*=.8+.13*reflect;
-      }else if(paint){
-        factor=.38+.61*l/178;
-        glint=clamp((l-171)/76)**2*120;
-        warmth=.47;
       }else{
         const t=l/235;
         factor=dark?.22+.83*t*t:t;

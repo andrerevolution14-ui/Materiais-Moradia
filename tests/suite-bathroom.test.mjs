@@ -71,7 +71,9 @@ test('WC da suíte · as cubas usam a parede escolhida e respeitam a torneira e 
     for(const id of options.basin){
       assert.deepEqual(draw(id),[
         ['bath-furniture',vanity],['basin-back',wall||'original'],
-        ['basin-mixer',!tap||tap==='torneira-hao-preta'?'preto':'cromado'],['basin',id],
+        ...(basinModels[id].inset
+          ? [['basin',id],['basin-deck-tap',tap||'torneira-hao-preta']]
+          : [['basin-mixer',!tap||tap==='torneira-hao-preta'?'preto':'cromado'],['basin',id]]),
       ]);
     }
     assert.deepEqual(draw(null),[['bath-furniture',vanity],...(tap?[['basin-tap',tap]]:[])]);
@@ -106,6 +108,11 @@ test('WC da suíte · as duas Studio ampliadas coincidem no aro e assentam no ta
     for(let y=1820;y<=1940;y++)for(let x=3190;x<3600;x++){
       if(a(x,y)<253)assert.fail(id+' falha na bancada em '+x+','+y);
     }
+    if(m.inset){
+      assert.equal(m.diameter,undefined);
+      assert.equal(a(3375,1715),0,id+' sem aro saliente');
+      continue;
+    }
     const studio=id!=='lavatorio-sanitana';
     assert.equal(m.diameter,studio?37:45);
     // At this height the larger Studio rim is above the marble and clear of the soap bottle.
@@ -114,7 +121,7 @@ test('WC da suíte · as duas Studio ampliadas coincidem no aro e assentam no ta
   }
 });
 
-test('WC da suíte · cada ponto incide na área opaca das três opções da peça', async () => {
+test('WC da suíte · cada ponto incide na área opaca de todas as opções da peça', async () => {
   for (const [part,{point:[x,y]}] of Object.entries(bathroomParts)) {
     const {width,height,left,top} = bathroomRect(part);
     const {yaw,pitch} = bathroomPoint(part);
@@ -124,7 +131,7 @@ test('WC da suíte · cada ponto incide na área opaca das três opções da pe�
       const {info,data} = await sharp('public'+bathroomPatch(part,product)).extractChannel('alpha').raw().toBuffer({resolveWithObject:true});
       assert.deepEqual([info.width,info.height],[width,height],product);
       assert.ok(data[(y-top)*width+x-left]>245,product);
-      assert.equal(data[0],part==='wall-paint'?255:0,product);
+      assert.equal(data[0],0,product);
     }
   }
 });

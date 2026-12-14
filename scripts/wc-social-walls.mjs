@@ -3,7 +3,9 @@
 // wc-social-floor.py. Bake WebP overlays offline, never in the tablet browser.
 import sharp from 'sharp';
 import {readFileSync} from 'node:fs';
-import {wcParts} from '../lib/wcSocial.js';
+import {ceilingOutline,wcParts} from '../lib/wcSocial.js';
+import {renderSocialBasins,restoreWall} from './wc-social-lavatorio.mjs';
+const basinOnly=process.argv.includes('--lavatorio');
 
 const W=5760, H=2880, N=W*H, root='public/pano';
 const read = file => JSON.parse(readFileSync(file,'utf8'));
@@ -21,7 +23,7 @@ const paper = 'M2434 2175 L2438 2143 Q2441 2137 2446 2145 L2499 2149 Q2523 2124 
 const flush = 'M2613 1618 L2754 1613 L2755 1708 Q2755 1712 2750 1712 L2613 1721 Z M3270 1561 L3333 1553 L3332 1617 L3270 1608 Z';
 const led = 'M3134 1582 C3377 1624 3589 1657 3853 1662 L3853 1680 C3589 1676 3377 1642 3134 1596 Z';
 const mirrorTop = 'M3060 1320 C3298 1006 3566 781 3850 694 V1024 Q3616 1148 3377 1362 Q3257 1344 3134 1334 V1242 L3060 1327 Z';
-const excluded = [wcParts['wall-paint'].path.split('Z')[0]+'Z', mirrorTop, wcParts['bath-furniture'].path, counter, wcParts.basin.path,
+const excluded = [ceilingOutline, mirrorTop, wcParts['bath-furniture'].path, counter, wcParts.basin.path,
   wcParts.toilet.path, paper, wcParts['basin-tap'].path, wcParts['door-handle'].path, flush, led];
 async function wallMask() {
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="'+W+'" height="'+H+'">'+
@@ -32,7 +34,7 @@ async function wallMask() {
 }
 const mask = await wallMask();
 const plane = (data,width=W,height=H) => sharp(data,{raw:{width,height,channels:1}}).toColourspace('b-w');
-await plane(mask).png().toFile(root+'/masks/wc_social/'+spec.mask+'.png');
+if(!basinOnly)await plane(mask).png().toFile(root+'/masks/wc_social/'+spec.mask+'.png');
 
 // Normalise the lighting by wall coverage so furniture cannot bleed into a
 // light material. The narrow shadow of the mixer stays in the detailed pass.
@@ -50,6 +52,12 @@ async function lightMap(radius) {
 }
 const diffuse = await lightMap(19);
 const detail = await lightMap(5);
+// The wall tile must continue behind the old countertop vessel. Keep the
+// original lighting mask until after normalisation to exclude the white bowl.
+if(basinOnly){
+  mask.fill(0);
+  for(let y=1810;y<1980;y++)mask.fill(255,y*W+3160,y*W+3690);
+}
 const clamp = (x,lo=0,hi=1) => Math.min(hi,Math.max(lo,x));
 const pitch = Math.PI/H, size=.60, camera=1.50;
 const tan=Float64Array.from({length:H},(_,y)=>Math.tan((y+.5-H/2)*pitch));
@@ -140,7 +148,7 @@ async function material(id) {
       .resize(tile>>k,tile>>k).raw().toBuffer());
     patches.push(levels);
   }
-  const preview=await sharp(patches[0][0],{raw:{width:tile,height:tile,channels:3}})
+  const preview=!basinOnly && await sharp(patches[0][0],{raw:{width:tile,height:tile,channels:3}})
     .resize(320,192).webp({quality:90}).toFile('public/catalog/previews/wc-social-'+id+'.webp');
   const polished=item.description==='Brilhante';
   const rgb=Buffer.alloc(N*3);
@@ -173,6 +181,7 @@ async function material(id) {
       rgb[3*p+k]=Math.round(out>234?234+21*(1-Math.exp((234-out)/21)):out);
     }
   }
+  if(basinOnly)return restoreWall(id,rgb);
   // Extend opaque texels into a narrow hidden gutter. Only the mask defines
   // visibility, including after WebP chroma filtering and mobile resampling.
   const valid=Buffer.from(mask);
@@ -191,4 +200,6 @@ async function material(id) {
   const hd=await render.webp({quality:94}).toFile('public'+file.replace('/pano/','/pano/hd/'));
   console.log(id,hd.size,preview.size);
 }
-for(const id of process.argv.length>2 ? process.argv.slice(2) : Object.keys(spec.images))await material(id);
+const ids=process.argv.slice(2).filter(id=>id!=='--lavatorio');
+if(basinOnly&&!ids.length)await renderSocialBasins();
+for(const id of ids.length ? ids : Object.keys(spec.images))await material(id);

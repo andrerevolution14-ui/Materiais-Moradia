@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import sharp from 'sharp';
+import {plasterMask} from './plaster-mask.mjs';
 import {atticAim,atticLayers,atticProducts,atticPoint,atticRect,atticUrl} from '../lib/attic.js';
 
 const json = file => JSON.parse(readFileSync(new URL('../data/'+file+'.json',import.meta.url)));
@@ -42,6 +43,7 @@ test('Attic previews are independent, with the selected handle on top of both le
   for(const scene of views){
     const select=choices=>atticLayers(scene,key=>choices[key]).map(layer=>layer.product);
     assert.deepEqual(select({}),[]);
+    assert.deepEqual(select({'wall-paint':'paint-sloop'}),[]);
     assert.deepEqual(select({'interior-door':'invalid'}),[]);
     assert.deepEqual(select({'door-handle':'puxador-sara-inox'}),['puxador-sara-inox']);
     assert.deepEqual(select({'interior-door':'porta-viena-cinza'}),['porta-viena-cinza','puxador-sara-preto']);
@@ -52,11 +54,11 @@ test('The rug, table feet, artwork, sofa and rails stay in front of attic finish
   const floor=await opacity(views[0],'floor-dry');
   for(const [x,y] of [[597,630],[1092,618],[813,712],[823,550],[285,554]])assert.equal(floor(x,y),0);
   for(const [x,y] of [[80,675],[1290,631],[12,819],[1639,819]])assert.ok(floor(x,y)>240);
-  const walls=await opacity(views[0],'wall-paint');
+  const walls=await plasterMask(views[0],1640);
   for(const [x,y] of [[48,320],[211,315],[280,385],[625,430],[1034,410],[825,545]])assert.equal(walls(x,y),0);
   const trim=await opacity(views[1],'skirting');
   assert.ok(trim(747,433)>240,'the black baseboard behind the railing is fully replaced');
-  const stairs=await opacity(views[1],'floor-dry'),paint=await opacity(views[1],'wall-paint');
+  const stairs=await opacity(views[1],'floor-dry'),paint=await plasterMask(views[1],1640);
   for(const [x,y] of [[759,531],[911,714],[739,472]])assert.ok(stairs(x,y)>240);
   for(const [x,y] of [[828,573],[800,403],[388,437],[1090,440],[1130,523]])assert.equal(stairs(x,y),0);
   for(const [x,y] of [[1090,435],[771,390],[808,386],[838,434],[1115,514],[716,592],[540,418]])assert.equal(paint(x,y),0);

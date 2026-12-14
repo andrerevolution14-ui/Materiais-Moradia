@@ -1,5 +1,5 @@
 import {store} from '../../../../../lib/server/store';
-import {validateSelection} from '../../../../../lib/catalog.server';
+import {activeSelections, validateSelection} from '../../../../../lib/catalog.server';
 import {handle, json, fail, body} from '../../../../../lib/server/http';
 export const dynamic = 'force-dynamic';
 export const PUT = handle(async (request, {params}) => {
@@ -8,5 +8,5 @@ export const PUT = handle(async (request, {params}) => {
   if (!session) return fail(404, 'Sessão não encontrada.');
   if (typeof room !== 'string' || typeof part !== 'string' || (product !== null && typeof product !== 'string') || !validateSelection(session, room, part, product)) return fail(400, 'Escolha indisponível. Atualize a página para ver os materiais atuais.');
   const updated = await store.setSelection(slug, room, part, product);
-  return json({selections: updated.selections});
+  return json({selections: activeSelections(updated.selections)});
 });

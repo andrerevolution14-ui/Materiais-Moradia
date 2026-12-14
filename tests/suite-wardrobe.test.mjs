@@ -2,12 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import sharp from 'sharp';
-import {wardrobeModels,wardrobeRect,wardrobePatch,wardrobePreview,returnPatch,returnRect,wardrobePoint,suiteWardrobeLayer,fitWardrobe} from '../lib/suiteWardrobe.js';
+import {wardrobeModels,wardrobeRect,wardrobePatch,wardrobePreview,wardrobePoint,suiteWardrobeLayer,fitWardrobe,flushWardrobe,exposedFloorRect,exposedFloorPatch} from '../lib/suiteWardrobe.js';
 
 const json=async name=>JSON.parse(await readFile(new URL('../data/'+name+'.json',import.meta.url)));
 const asset=path=>new URL('../public'+path,import.meta.url).pathname;
 const ids=(await json('scope')).options.wardrobe;
-const walls=['original',...Object.keys((await json('ia-variants')).suite['wall-paint'].images)];
 
 test('suite keeps the built-in until a valid wardrobe is previewed',async()=>{
   assert.equal(suiteWardrobeLayer(null),null);
@@ -16,24 +15,30 @@ test('suite keeps the built-in until a valid wardrobe is previewed',async()=>{
   const products=await json('products');
   for(const id of ids){
     const p=products.find(product=>product.id===id);
-    const sizes=p.format.match(/[0-9]+(?:,[0-9]+)?/g).map(s=>Number(s.replace(',','.'))).sort();
-    assert.deepEqual(wardrobeModels[id].size.map(n=>Math.round(1000*n)/10).sort(),sizes);
+    if(id===flushWardrobe){
+      assert.equal(p.format,'À medida');
+      assert.equal(p.thumb.replace('assets/','/catalog/'),wardrobePreview(id));
+      const rooms=await json('room-products');
+      assert.deepEqual(Object.keys(rooms).filter(r=>rooms[r].includes(id)),['suite']);
+    }else{
+      const sizes=p.format.match(/[0-9]+(?:,[0-9]+)?/g).map(s=>Number(s.replace(',','.'))).sort();
+      assert.deepEqual(wardrobeModels[id].size.map(n=>Math.round(1000*n)/10).sort(),sizes);
+    }
     assert.equal(p.part,'wardrobe');
-    assert.equal(suiteWardrobeLayer(id).wall,'original');
+    assert.deepEqual(suiteWardrobeLayer(id,'paint-sloop'),{finish:'suite-wardrobe',product:id});
     const preview=await sharp(asset(wardrobePreview(id))).metadata();
     assert.equal(preview.width,288);
     assert.equal(preview.height,288);
   }
 });
 
-test('all finishes follow the full wall from the jamb to the headboard, ceiling to plinth',async()=>{
+test('the three projecting finishes share the same side, jamb, ceiling and plinth',async()=>{
   const files=new Set();
-  for(const product of ids)for(const wall of walls){
-    const url=wardrobePatch(suiteWardrobeLayer(product,wall));
-    assert.ok(url.endsWith(product+(product.endsWith('nymeria')?'-'+wall:'')+'.webp'));
+  for(const product of ids.filter(id=>id!==flushWardrobe)){
+    const url=wardrobePatch(suiteWardrobeLayer(product));
+    assert.ok(url.endsWith(product+(product.endsWith('nymeria')?'-original':'')+'.webp'));
     files.add(url);
   }
-  const mirrors=new Set(), bedding=[];
   let silhouette;
   for(const url of files){
     const {data,info}=await sharp(asset(url)).raw().toBuffer({resolveWithObject:true});
@@ -60,17 +65,43 @@ test('all finishes follow the full wall from the jamb to the headboard, ceiling 
     const y=Math.round(1440-wardrobePoint.pitch*2880/Math.PI);
     assert.equal(pixel(x,y)[3],255,url);
     if(url.includes('nymeria')){
-      mirrors.add(pixel(2440,1320).toString('hex'));
-      bedding.push(pixel(2440,1640));
+      assert.equal(pixel(2440,1320)[3],255,'mirror');
+      assert.equal(pixel(2440,1640)[3],255,'reflected duvet');
     }
   }
-  assert.equal(mirrors.size,walls.length);
-  for(const sample of bedding)
-    assert.ok(sample.every((value,i)=>Math.abs(value-bedding[0][i])<5),'paint tinted the reflected duvet');
-  for(const wall of walls.slice(1)){
-    const {width,height}=await sharp(asset(returnPatch(wall))).metadata();
-    assert.deepEqual([width,height],[returnRect.width,returnRect.height]);
+});
+
+test('flush doors remove the entire projecting side and reveal only the selected floor',async()=>{
+  const layer=suiteWardrobeLayer(flushWardrobe);
+  const {data,info}=await sharp(asset(wardrobePatch(layer))).raw().toBuffer({resolveWithObject:true});
+  assert.deepEqual([info.width,info.height,info.channels],[wardrobeRect.width,wardrobeRect.height,4]);
+  const pixel=(x,y,k=3)=>data[4*(y*info.width+x)+k];
+  for(const [x,y] of [[55,640],[720,264],[505,1175],[645,1010],[412,1260]])assert.equal(pixel(x,y),0);
+  for(const [x,y] of [[100,158],[262,73],[262,1241],[650,940],[410,730]])assert.equal(pixel(x,y),255);
+  // The viewer already applies the neutral plaster to the surrounding room.
+  for(const [x,y] of [[262,141],[615,535]]){
+    assert.ok(pixel(x,y,0)-pixel(x,y,2)<25,'warm band in exposed plaster');
   }
+  // The old outer corner cannot divide the first door, or its new ceiling.
+  for(const y of [145,415,800,1020])assert.ok(Math.abs(pixel(251,y,1)-pixel(267,y,1))<10);
+  const floors=(await json('scope')).options['floor-dry'];
+  const paths=new Set();
+  for(const id of floors){
+    for(const product of ids.filter(p=>p!==flushWardrobe))assert.equal(suiteWardrobeLayer(product,id).floor,undefined);
+    const selected=suiteWardrobeLayer(flushWardrobe,id);
+    assert.equal(wardrobePatch(selected),wardrobePatch(layer));
+    if(id==='junia-nat340'){assert.deepEqual(selected,layer);continue;}
+    assert.equal(selected.floor,id);
+    const path=exposedFloorPatch(id);
+    paths.add(path);
+    const {left,top,width,height}=exposedFloorRect;
+    const {data:alpha,info:meta}=await sharp(asset(path)).extractChannel('alpha').raw().toBuffer({resolveWithObject:true});
+    assert.deepEqual([meta.width,meta.height],[width,height]);
+    const at=(x,y)=>alpha[(y+wardrobeRect.top-top)*width+x+wardrobeRect.left-left];
+    for(const [x,y] of [[262,1140],[262,1240],[400,1100],[530,1000]])assert.equal(at(x,y),255,id);
+    for(const [x,y] of [[262,1060],[450,947],[505,1175],[645,1010],[412,1260]])assert.equal(at(x,y),0,id);
+  }
+  assert.equal(paths.size,floors.length-1);
 });
 
 test('the full-height corners stay clear of the materials panel and screen edges',()=>{

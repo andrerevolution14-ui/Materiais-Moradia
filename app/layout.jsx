@@ -1,4 +1,5 @@
 import './globals.css';
+import './visit.css';
 export const metadata = {
   applicationName: 'Materiais',
   manifest: '/manifest.webmanifest',

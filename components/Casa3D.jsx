@@ -5,6 +5,7 @@ import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js';
 import {RoomEnvironment} from 'three/examples/jsm/environments/RoomEnvironment.js';
+import {fixedPlasterMesh, isWhitePlaster} from '../lib/plaster.js';
 
 /* Vista 3D da moradia. Unidades do modelo: centímetros; R/C y=0, piso 1 y≈300, sótão y≈600. */
 export default function Casa3D({cutY=null,focus=null,tints=null,src='/models/casa.glb',onReady,className}) {
@@ -25,8 +26,21 @@ export default function Casa3D({cutY=null,focus=null,tints=null,src='/models/cas
     const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
     loader.load(src,gltf=>{
       if(disposed)return;const model=gltf.scene;
-      model.traverse(o=>{if(o.isMesh){const ms=Array.isArray(o.material)?o.material:[o.material];ms.forEach(m=>{m.clippingPlanes=[plane];m.clipShadows=false;});}});
-      const groups={};model.traverse(o=>{if(!o.isMesh)return;let t=null;for(let p=o;p&&!t;p=p.parent)if(p.userData.room)t=p.userData;if(t&&t.part){o.userData.orig=o.material;(groups[`${t.room}/${t.part}`]??=[]).push(o);}});
+      model.traverse(o=>{if(o.isMesh){const ms=Array.isArray(o.material)?o.material:[o.material];ms.forEach(m=>{
+        m.clippingPlanes=[plane];m.clipShadows=false;
+        if (isWhitePlaster(m.name)) m.color.set('#f5f4f1');
+      });}});
+      const groups={};
+      model.traverse(o=>{
+        if(!o.isMesh)return;
+        let tag=null;
+        for(let p=o;p&&!tag;p=p.parent)if(p.userData.room)tag=p.userData;
+        if(!tag?.part)return;
+        const materials=Array.isArray(o.material)?o.material:[o.material];
+        if(materials.some(m=>fixedPlasterMesh(tag.part,m.name)))return;
+        o.userData.orig=o.material;
+        (groups[`${tag.room}/${tag.part}`]??=[]).push(o);
+      });
       scene.add(model);api.current={THREE,scene,camera,controls,plane,model,renderer,groups,tinted:{}};setState('');setLoaded(true);onReady?.(api.current);
     },e=>{},err=>setState('Não foi possível carregar o modelo 3D.'));
     api.current={scene,camera,controls,plane,renderer};

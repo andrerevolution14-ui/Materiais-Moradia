@@ -12,6 +12,7 @@
         dona, para portas), MASK (máscara de origem, por omissão a da chave)
    → public/pano/ia/<vista>/<chave>--<produto>.webp, public/pano/hd/ia/…, máscara ia--<chave> e entrada em data/ia-variants.json */
 import sharp from 'sharp';
+import {lin,srgb,loadTex,sample,sampleGround} from './texture-sampling.mjs';
 import {readFileSync, writeFileSync, existsSync, mkdirSync} from 'node:fs';
 
 const [scene, key, mode, ...products] = process.argv.slice(2);
@@ -22,56 +23,7 @@ const maskName = process.env.MASK || file;
 const suffix = process.env.SUFFIX || '';
 const outMaskName = `ia--${file}${suffix}`;
 mkdirSync(`public/pano/ia/${scene}`, {recursive: true}); mkdirSync(`public/pano/hd/ia/${scene}`, {recursive: true});
-const lin = new Float32Array(256); for (let i = 0; i < 256; i++) { const c = i / 255; lin[i] = c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }
-const srgb = v => { v = Math.max(0, Math.min(1, v)); return Math.round(255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055)); };
 const dir = (x, y, W, Hh) => { const yaw = ((x + 0.5) / W - 0.5) * 2 * Math.PI, pitch = (0.5 - (y + 0.5) / Hh) * Math.PI; return [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)]; };
-
-// ---- textura com pirâmide de mip (para não cintilar ao longe)
-async function loadTex(id) {
-  const meta = JSON.parse(readFileSync(`public/textures/${id}.json`, 'utf8'));
-  let img = sharp(`public/textures/${id}.jpg`).removeAlpha(), {width: w0, height: h0} = await img.metadata();
-  const levels = [];
-  for (let w = w0, h = h0; w >= 8 && h >= 8; w >>= 1, h >>= 1) {
-    const d = await sharp(`public/textures/${id}.jpg`).removeAlpha().resize(w, h).raw().toBuffer(), f = new Float32Array(w * h * 3);
-    for (let i = 0; i < f.length; i++) f[i] = lin[d[i]];
-    levels.push({w, h, f});
-  }
-  return {meta, levels};
-}
-function sampleLevel(L, u, v, wrap = true) {
-  if (wrap) { u -= Math.floor(u); v -= Math.floor(v); } else { u = Math.min(0.9999, Math.max(0, u)); v = Math.min(0.9999, Math.max(0, v)); }
-  const x = u * L.w - 0.5, y = v * L.h - 0.5, x0 = Math.floor(x), y0 = Math.floor(y), fx = x - x0, fy = y - y0;
-  const at = (xx, yy, k) => { xx = ((xx % L.w) + L.w) % L.w; yy = wrap ? ((yy % L.h) + L.h) % L.h : Math.min(L.h - 1, Math.max(0, yy)); return L.f[(yy * L.w + xx) * 3 + k]; };
-  const o = [0, 0, 0];
-  for (let k = 0; k < 3; k++) o[k] = (at(x0, y0, k) * (1 - fx) + at(x0 + 1, y0, k) * fx) * (1 - fy) + (at(x0, y0 + 1, k) * (1 - fx) + at(x0 + 1, y0 + 1, k) * fx) * fy;
-  return o;
-}
-function sample(T, u, v, texels, wrap = true) {
-  const lod = Math.max(0, Math.min(T.levels.length - 1, Math.log2(Math.max(1, texels))));
-  const lo = Math.floor(lod), hi = Math.min(lo + 1, T.levels.length - 1), f = lod - lo;
-  const a = sampleLevel(T.levels[lo], u, v, wrap);
-  if (!f) return a;
-  const b = sampleLevel(T.levels[hi], u, v, wrap);
-  return a.map((v, k) => v * (1 - f) + b[k] * f);
-}
-// The floor footprint is elongated at grazing angles. Isotropic mip selection
-// blurs the grain in both directions. Filter only along its actual long axis.
-function sampleFloor(T, u, v, dx, dy) {
-  const W = T.levels[0].w, H = T.levels[0].h;
-  const ax = dx[0] * W, ay = dx[1] * H, bx = dy[0] * W, by = dy[1] * H;
-  const xx = ax * ax + bx * bx, yy = ay * ay + by * by, xy = ax * ay + bx * by;
-  const major = Math.sqrt(Math.max(0, (xx + yy + Math.hypot(xx - yy, 2 * xy)) / 2));
-  const minor = Math.abs(ax * by - ay * bx) / Math.max(major, 1e-8);
-  const footprint = Math.max(1, minor, major / 8), taps = Math.max(1, Math.min(8, Math.ceil(major / footprint)));
-  if (taps === 1) return sample(T, u, v, footprint);
-  const angle = .5 * Math.atan2(2 * xy, xx - yy), du = Math.cos(angle) * major / W, dv = Math.sin(angle) * major / H;
-  const color = [0, 0, 0];
-  for (let i = 0; i < taps; i++) {
-    const offset = (i + .5) / taps - .5, c = sample(T, u + du * offset, v + dv * offset, footprint);
-    for (let k = 0; k < 3; k++) color[k] += c[k] / taps;
-  }
-  return color;
-}
 
 // ---- máscara e luz da foto (na resolução pequena, para os parâmetros)
 const MW = 1774, MH = 887;
@@ -284,12 +236,8 @@ async function render(T, W, srcPano, out) {
     const d = dir(x, y, W, Hh); let c;
     if (mode === 'floor') {
       if (d[1] > -0.02) continue;
-      const t = H / -d[1], X = d[0] * t, Z = d[2] * t, u = (X * ca + Z * sa) / tw, v = (-X * sa + Z * ca) / th;
-      const radius = Math.hypot(X, Z), yaw = Math.atan2(X, Z), sy = Math.sin(yaw), cy = Math.cos(yaw);
-      const dr = H / (d[1] * d[1]) * dA;
-      const dx = [(radius * cy * ca - radius * sy * sa) * dA / tw, (-radius * cy * sa - radius * sy * ca) * dA / th];
-      const dy = [(sy * ca + cy * sa) * dr / tw, (-sy * sa + cy * ca) * dr / th];
-      c = sampleFloor(T, u, v, dx, dy);
+      const t = H / -d[1], X = d[0] * t, Z = d[2] * t;
+      c = sampleGround(T, X * ca + Z * sa, -X * sa + Z * ca, 0, 0, H, dA);
     } else if (mode === 'paint') {
       c = sample(T, x / W * 8, y / Hh * 4, 1);
     } else if (mode === 'wall') {

@@ -69,7 +69,6 @@
       "notice": "",
       "parts": [
         "floor-dry",
-        "wall-paint",
         "skirting",
         "interior-door",
         "door-handle",
@@ -102,11 +101,8 @@
         "worktop",
         "sink",
         "kitchen-tap",
-        "appliance",
         "floor-wet",
-        "wall-tile",
-        "wall-paint",
-        "window"
+        "wall-tile"
       ]
     },
     {
@@ -123,7 +119,6 @@
       "notice": "",
       "parts": [
         "floor-dry",
-        "wall-paint",
         "skirting",
         "interior-door",
         "door-handle",
@@ -146,7 +141,6 @@
       "notice": "",
       "parts": [
         "floor-dry",
-        "wall-paint",
         "skirting",
         "interior-door",
         "door-handle",
@@ -169,7 +163,6 @@
       "notice": "",
       "parts": [
         "floor-dry",
-        "wall-paint",
         "skirting",
         "interior-door",
         "door-handle",
@@ -197,7 +190,6 @@
       "parts": [
         "floor-wet",
         "wall-tile",
-        "wall-paint",
         "bath-furniture",
         "basin",
         "basin-tap",
@@ -230,7 +222,6 @@
       "parts": [
         "floor-wet",
         "wall-tile",
-        "wall-paint",
         "bath-furniture",
         "basin",
         "basin-tap",
@@ -263,7 +254,6 @@
       "parts": [
         "floor-wet",
         "wall-tile",
-        "wall-paint",
         "bath-furniture",
         "basin",
         "basin-tap",
@@ -288,7 +278,6 @@
       "notice": "",
       "parts": [
         "floor-dry",
-        "wall-paint",
         "skirting",
         "interior-door",
         "door-handle"
@@ -308,7 +297,6 @@
       "notice": "",
       "parts": [
         "floor-dry",
-        "wall-paint",
         "skirting",
         "interior-door",
         "door-handle",

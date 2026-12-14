@@ -1,6 +1,26 @@
 {
  "_": "Vistas, divisões e opções por material. roomOptions substitui a lista de um material apenas na divisão indicada.",
  "roomOptions": {
+  "cozinha": {
+   "wall-tile": [
+    "urban-bege-30", "certeca-onix-verde", "certeca-compacto-parede",
+    "ceramica-salvia", "certeca-bali-azul", "ceramica-petroleo",
+    "ceramica-branco-ouro", "ceramica-negro-ouro", "ceramica-carvao"
+   ],
+   "worktop": [
+    "kitchen-17521245", "kitchen-92014042", "kitchen-silestone-calacatta",
+    "bancada-preto-mate", "kitchen-silestone-marquina", "bancada-betao",
+    "bancada-calcario", "bancada-verde", "bancada-nogueira"
+   ]
+  },
+  "sala": {
+   "interior-door": [
+    "porta-holanda-branca", "porta-turim-carvalho", "porta-viena-cinza",
+    "porta-lisa-areia", "porta-lisa-cinza-claro", "porta-lisa-cinza-medio",
+    "porta-lisa-carvalho", "porta-lisa-nogueira", "porta-lisa-antracite"
+   ],
+   "window": ["window-anicolor-aji"]
+  },
   "sotao": {
    "window": ["window-anicolor-aji"]
   },
@@ -16,15 +36,14 @@
    "wall-tile": ["urban-bege-30", "certeca-compacto-parede", "certeca-bali-grafite", "certeca-onix-verde", "certeca-bali-azul"]
   }
  },
- "scenes": ["cozinha", "sala_jantar", "wc_social", "suite", "banho_suite", "sotao_chegada", "sotao_bilhar"],
+ "scenes": ["cozinha", "sala_jantar", "sala_jantar_posicao2", "wc_social", "suite", "banho_suite", "sotao_chegada", "sotao_bilhar"],
  "rooms": ["cozinha", "sala", "wc-servico", "suite", "wc-suite", "sotao"],
  "options": {
-  "floor-dry": ["junia-nat340", "floor-newcastle", "floor-okera"],
-  "wall-paint": ["paint-sloop", "paint-havana", "paint-sage"],
+  "floor-dry": ["junia-nat340", "floor-newcastle", "floor-okera", "vinil-areia", "vinil-espinha", "vinil-cacau"],
   "skirting": ["rodape-faus-branco", "rodape-dimoldura-carvalho", "v5-skirting-jointec"],
   "interior-door": ["porta-holanda-branca", "porta-turim-carvalho", "porta-viena-cinza"],
   "door-handle": ["puxador-sara-preto", "puxador-sara-inox", "v5-handle-arosa-gold"],
-  "wardrobe": ["wardrobe-classic", "v5-wardrobe-parisot", "v5-wardrobe-nymeria"],
+  "wardrobe": ["wardrobe-classic", "v5-wardrobe-parisot", "v5-wardrobe-nymeria", "wardrobe-raso"],
   "wardrobe-handle": ["v5-knob-paolo-gold", "v5-knob-paolo-black"],
   "cabinet-front": ["kitchen-79941204", "kitchen-84269162", "kitchen-88491382"],
   "handle": ["kitchen-85470477", "kitchen-85470478", "kitchen-84335821"],
@@ -32,7 +51,7 @@
   "floor-wet": ["urban-bege-60", "certeca-compacto-pavimento", "certeca-gaia-cinza"],
   "wall-tile": ["urban-bege-30", "urban-branco-30", "certeca-compacto-parede"],
   "bath-furniture": ["movel-key-branco", "movel-play-carvalho", "movel-avoreli-verde"],
-  "basin": ["lavatorio-sanitana", "v5-89049184", "v5-89049188"],
+  "basin": ["lavatorio-sanitana", "v5-89049184", "v5-89049188", "v5-83856274", "v5-92575881", "v5-96182247"],
   "basin-tap": ["torneira-hao", "torneira-hao-preta", "torneira-bauedge-cromada"],
   "toilet": ["wc-91427289", "wc-91427286", "wc-91427291"],
   "toilet-seat": ["tampo-nexo", "wc-82282378", "wc-82264231"],

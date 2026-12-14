@@ -13,20 +13,45 @@
    "images": {
     "kitchen-17521245": "/pano/ia/cozinha/worktop--kitchen-17521245.webp",
     "kitchen-92014042": "/pano/ia/cozinha/worktop--kitchen-92014042.webp",
-    "kitchen-silestone-calacatta": "/pano/ia/cozinha/worktop--kitchen-silestone-calacatta.webp"
+    "kitchen-silestone-calacatta": "/pano/ia/cozinha/worktop--kitchen-silestone-calacatta.webp",
+    "bancada-preto-mate": "/pano/ia/cozinha/worktop--bancada-preto-mate-stone-v1.webp",
+    "kitchen-silestone-marquina": "/pano/ia/cozinha/worktop--kitchen-silestone-marquina-stone-v1.webp",
+    "bancada-betao": "/pano/ia/cozinha/worktop--bancada-betao-stone-v1.webp",
+    "bancada-calcario": "/pano/ia/cozinha/worktop--bancada-calcario-stone-v1.webp",
+    "bancada-verde": "/pano/ia/cozinha/worktop--bancada-verde-stone-v1.webp",
+    "bancada-nogueira": "/pano/ia/cozinha/worktop--bancada-nogueira-stone-v1.webp"
+   },
+   "masks": {
+    "bancada-preto-mate": "ia--worktop-stone-v1",
+    "kitchen-silestone-marquina": "ia--worktop-stone-v1",
+    "bancada-betao": "ia--worktop-stone-v1",
+    "bancada-calcario": "ia--worktop-stone-v1",
+    "bancada-verde": "ia--worktop-stone-v1",
+    "bancada-nogueira": "ia--worktop-stone-v1"
+   },
+   "wallMask": "ia--worktop-stone-v1-wall",
+   "wallImages": {
+    "kitchen-17521245": "/pano/ia/cozinha/worktop--kitchen-17521245-nicho.webp",
+    "kitchen-92014042": "/pano/ia/cozinha/worktop--kitchen-92014042-nicho.webp",
+    "kitchen-silestone-calacatta": "/pano/ia/cozinha/worktop--kitchen-silestone-calacatta-nicho.webp"
    }
   },
   "wall-tile": {
-   "mask": "ia--wall-tile",
+   "mask": "ia--wall-tile-fiada-v1",
    "images": {
-    "urban-bege-30": "/pano/ia/cozinha/wall-tile--urban-bege-30-nicho-alto.webp",
-    "urban-branco-30": "/pano/ia/cozinha/wall-tile--urban-branco-30-nicho-alto.webp",
-    "certeca-compacto-parede": "/pano/ia/cozinha/wall-tile--certeca-compacto-parede-nicho-alto.webp"
-   },
-   "masks": {
-    "urban-bege-30": "ia--wall-tile-urban-bege-30-nicho",
-    "urban-branco-30": "ia--wall-tile-urban-branco-30-nicho",
-    "certeca-compacto-parede": "ia--wall-tile-certeca-compacto-parede-nicho"
+    "urban-bege-30": "/pano/ia/cozinha/wall-tile--urban-bege-30-fiada-v1.webp",
+    "certeca-onix-verde": "/pano/ia/cozinha/wall-tile--certeca-onix-verde-fiada-v1.webp",
+    "certeca-bali-grafite": "/pano/ia/cozinha/wall-tile--certeca-bali-grafite-fiada-v1.webp",
+    "urban-branco-30": "/pano/ia/cozinha/wall-tile--urban-branco-30-fiada-v1.webp",
+    "certeca-compacto-parede": "/pano/ia/cozinha/wall-tile--certeca-compacto-parede-fiada-v1.webp",
+    "certeca-bali-azul": "/pano/ia/cozinha/wall-tile--certeca-bali-azul-fiada-v1.webp",
+    "ceramica-salvia": "/pano/ia/cozinha/wall-tile--ceramica-salvia-fiada-v1.webp",
+    "ceramica-petroleo": "/pano/ia/cozinha/wall-tile--ceramica-petroleo-fiada-v1.webp",
+    "ceramica-rosa": "/pano/ia/cozinha/wall-tile--ceramica-rosa-fiada-v1.webp",
+    "ceramica-terracota": "/pano/ia/cozinha/wall-tile--ceramica-terracota-fiada-v1.webp",
+    "ceramica-branco-ouro": "/pano/ia/cozinha/wall-tile--ceramica-branco-ouro-placa-v1.webp",
+    "ceramica-negro-ouro": "/pano/ia/cozinha/wall-tile--ceramica-negro-ouro-placa-v1.webp",
+    "ceramica-carvao": "/pano/ia/cozinha/wall-tile--ceramica-carvao-fiada-v1.webp"
    }
   },
   "sala/floor-dry": {
@@ -35,7 +60,10 @@
    "images": {
     "junia-nat340": "/pano/ia/cozinha/sala--floor-dry--junia-nat340-natural-v5.webp",
     "floor-newcastle": "/pano/ia/cozinha/sala--floor-dry--floor-newcastle-natural-v5.webp",
-    "floor-okera": "/pano/ia/cozinha/sala--floor-dry--floor-okera-natural-v5.webp"
+    "floor-okera": "/pano/ia/cozinha/sala--floor-dry--floor-okera-natural-v5.webp",
+    "vinil-areia": "/pano/ia/cozinha/sala--floor-dry--vinil-areia.webp",
+    "vinil-espinha": "/pano/ia/cozinha/sala--floor-dry--vinil-espinha.webp",
+    "vinil-cacau": "/pano/ia/cozinha/sala--floor-dry--vinil-cacau.webp"
    },
    "none": "/pano/ia/cozinha/sala--floor-dry--junia-nat340-natural-v5.webp"
   },
@@ -92,7 +120,7 @@
   },
   "kitchen-tap--orig": {
    "part": "kitchen-tap",
-   "mask": "ia--kitchen-tap--orig",
+   "mask": "ia--kitchen-tap--orig-fiada-v1",
    "images": {},
    "none": "/pano/ia/cozinha/kitchen-tap--orig.webp"
   }
@@ -112,7 +140,9 @@
    "part": "interior-door",
    "owner": "wc-servico",
    "mask": "ia--interior-door~0-v2",
-   "masks": {"porta-turim-carvalho": "ia--interior-door~0"},
+   "masks": {
+    "porta-turim-carvalho": "ia--interior-door~0"
+   },
    "images": {
     "porta-holanda-branca": "/pano/ia/wc_social/interior-door~0--porta-holanda-branca-v2.webp",
     "porta-berna-natural": "/pano/ia/wc_social/interior-door~0--porta-berna-natural.webp",
@@ -133,24 +163,13 @@
   }
  },
  "suite": {
-  "wall-paint": {
-   "part": "wall-paint",
-   "mask": "ia--wall-paint",
+  "floor-dry": {
+   "part": "floor-dry",
+   "mask": "floor-dry@3-suite",
    "images": {
-    "paint-sloop": "/pano/ia/suite/wall-paint--paint-sloop.webp",
-    "paint-havana": "/pano/ia/suite/wall-paint--paint-havana.webp",
-    "paint-sage": "/pano/ia/suite/wall-paint--paint-sage.webp"
-   }
-  }
- },
- "sala_jantar": {
-  "wall-paint": {
-   "part": "wall-paint",
-   "mask": "ia--wall-paint",
-   "images": {
-    "paint-sloop": "/pano/ia/sala_jantar/wall-paint--paint-sloop.webp",
-    "paint-havana": "/pano/ia/sala_jantar/wall-paint--paint-havana.webp",
-    "paint-sage": "/pano/ia/sala_jantar/wall-paint--paint-sage.webp"
+    "vinil-areia": "/pano/ia/suite/floor-dry--vinil-areia.webp",
+    "vinil-espinha": "/pano/ia/suite/floor-dry--vinil-espinha.webp",
+    "vinil-cacau": "/pano/ia/suite/floor-dry--vinil-cacau.webp"
    }
   }
  },
@@ -192,27 +211,7 @@
    }
   }
  },
- "sotao_chegada": {
-  "wall-paint": {
-   "part": "wall-paint",
-   "mask": "ia--wall-paint",
-   "images": {
-    "paint-sloop": "/pano/ia/sotao_chegada/wall-paint--paint-sloop.webp",
-    "paint-havana": "/pano/ia/sotao_chegada/wall-paint--paint-havana.webp",
-    "paint-sage": "/pano/ia/sotao_chegada/wall-paint--paint-sage.webp"
-   }
-  }
- },
  "sotao_bilhar": {
-  "wall-paint": {
-   "part": "wall-paint",
-   "mask": "ia--wall-paint",
-   "images": {
-    "paint-sloop": "/pano/ia/sotao_bilhar/wall-paint--paint-sloop.webp",
-    "paint-havana": "/pano/ia/sotao_bilhar/wall-paint--paint-havana.webp",
-    "paint-sage": "/pano/ia/sotao_bilhar/wall-paint--paint-sage.webp"
-   }
-  },
   "interior-door~0": {
    "part": "interior-door",
    "owner": "sotao",

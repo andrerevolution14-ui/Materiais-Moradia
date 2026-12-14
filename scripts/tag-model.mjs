@@ -7,6 +7,7 @@ import {ALL_EXTENSIONS} from '@gltf-transform/extensions';
 import {getBounds, flatten, join, dedup, prune, quantize} from '@gltf-transform/functions';
 import {MeshoptDecoder, MeshoptEncoder} from 'meshoptimizer';
 import {meshopt} from '@gltf-transform/functions';
+import {isWhitePlaster} from '../lib/plaster.js';
 
 const [input, output, flag] = process.argv.slice(2);
 await MeshoptDecoder.ready; await MeshoptEncoder.ready;
@@ -41,9 +42,10 @@ const ROOM_PREFIX = [
 const roomOf = (name, c) => { for (const [re, r] of ROOM_PREFIX) if (re.test(name)) return r; return roomByBox(c); };
 
 function partOf(name, room, mat) {
+  // Keep the white wall and lintel fixed even when their names include "janela".
+  if (isWhitePlaster(mat) && !/porta|roupeiro|armário|puxador|rodapé/.test(name)) return null;
   if (room === 'exterior') return /pavimento|lajeta|pedra irregular/.test(name) ? 'floor-outdoor' : /janela|caixilho/.test(name) ? 'window' : null;
   if (/rodapé/.test(name)) return room === 'sotao' || !WET.has(room) ? 'skirting' : null;
-  if (/^pintura mate/.test(mat) && !/porta|janela|caixilho|roupeiro|armário|puxador/.test(name)) return 'wall-paint';  // tudo o que é pintura mate (paredes e tetos)
   if (/teto|luz linear|difusor|foco|led|lâmpada/.test(name)) return null;
   if (/janela|caixilho|claraboia|moldura|peitoril|porta do jardim|vidro fixo/.test(name)) return 'window';
   if (room === 'cozinha') {
@@ -73,7 +75,6 @@ function partOf(name, room, mat) {
   if (/roupeiro|armário/.test(name)) return /puxador/.test(name) ? 'wardrobe-handle' : 'wardrobe';
   if (/porta/.test(name) && !/portão/.test(name)) return /puxador|maçaneta|fechadura/.test(name) ? 'door-handle' : 'interior-door';
   if (/pavimento|régua|fundo juntas|base juntas|soleira/.test(name)) return WET.has(room) ? 'floor-wet' : 'floor-dry';
-  if (/^pintura mate/.test(mat) || /parede|retorno|ombreira|verga|canto|frente contínua|lateral|topo|sanca|aba /.test(name)) return 'wall-paint';
   return null;
 }
 
@@ -85,7 +86,11 @@ for (const n of doc.getRoot().listNodes()) {
   const room = roomOf(name, c); if (!room) { unplaced.push(name); continue; }
   const part = partOf(name, room, mat);
   if (part) { n.setExtras({...(n.getExtras() || {}), room, part}); const k = `${room}/${part}`; stats[k] = (stats[k] || 0) + 1; }
-  else n.setExtras({...(n.getExtras() || {}), room});
+  else {
+    const extras={...n.getExtras(),room};
+    delete extras.part;
+    n.setExtras(extras);
+  }
 }
 for (const [k, v] of Object.entries(stats).sort()) console.log(String(v).padStart(4), k);
 console.log('sem divisão:', unplaced.length, unplaced.slice(0, 12));

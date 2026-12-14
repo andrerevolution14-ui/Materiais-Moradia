@@ -12,7 +12,8 @@ const mask = scene => '/pano/masks/' + scene + '/floor-dry@' +
 
 test('Newcastle replaces Lagos across the dry floor options and has both image sizes', async () => {
   const options = json('scope').options[part];
-  assert.deepEqual(options, ['junia-nat340', id, 'floor-okera']);
+  const laminates=options.filter(key=>!key.startsWith('vinil-'));
+  assert.deepEqual(laminates, ['junia-nat340', id, 'floor-okera']);
   const product = json('products').find(p => p.id === id);
   assert.equal(product.part, part);
   await asset(product.thumb.replace('assets/', '/catalog/')).metadata();
@@ -22,7 +23,7 @@ test('Newcastle replaces Lagos across the dry floor options and has both image s
   for (const scene of ['suite', 'sala_jantar', 'sala', 'sala_jantar_posicao2', 'sotao_bilhar', 'sotao_chegada']) {
     const {parts, images} = views[scene];
     const {base, renders} = parts[part];
-    assert.deepEqual([base, ...Object.keys(renders)].sort(), [...options].sort());
+    assert.deepEqual([base, ...Object.keys(renders)].sort(), [...laminates].sort());
     files.push(images[renders[id] - 1]);
     assert.equal((await asset(mask(scene)).metadata()).width, 5760);
   }
