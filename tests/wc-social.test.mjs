@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import sharp from 'sharp';
 import {wcAnchor,wcCeiling,wcParts,wcLayers,wcBasinPatches,shadeCeiling,shadeFinish} from '../lib/wcSocial.js';
-import {isInsetBasin} from '../lib/suiteBathroom.js';
+import {extraBowls,extraCabinets} from '../lib/materials.js';
 
 const scope = JSON.parse(await readFile(new URL('../data/scope.json',import.meta.url)));
 test('the WC ceilings are fixed, including in sessions with an old paint selection',async()=>{
@@ -43,12 +43,13 @@ test('WC social only previews the chosen finishes and keeps the selected seat on
   assert.deepEqual(wcLayers(()=>null),[]);
   assert.deepEqual(wcLayers(()=> 'unknown'),[]);
   for (const [part,spec] of Object.entries(wcParts)) {
-    assert.deepEqual(Object.keys(spec.colors).sort(),[...scope.options[part]].sort(),part);
+    const products=[...scope.options[part],...Object.keys(part==='basin'?extraBowls:part==='bath-furniture'?extraCabinets:{})];
+    assert.deepEqual(Object.keys(spec.colors).sort(),products.sort(),part);
     const results = new Set();
-    for(const id of scope.options[part]) {
+    for(const id of products) {
       const layers = wcLayers(key=>key===part?id:null);
       assert.deepEqual(layers,[{finish:part,product:id}]);
-      if(part==='basin' && isInsetBasin(id)){
+      if(part==='basin'){
         assert.equal(wcBasinPatches(layers).length,2);
         continue;
       }
@@ -58,7 +59,7 @@ test('WC social only previews the chosen finishes and keeps the selected seat on
       assert.ok(px[0]<px[8],part+' preserves shadow detail');
       results.add(px.join(','));
     }
-    assert.equal(results.size,3,part);
+    assert.equal(results.size,part==='basin'?0:products.length,part);
   }
   assert.deepEqual(wcLayers(key=>({'toilet':'wc-91427289','toilet-seat':'tampo-nexo'}[key])).map(l=>l.finish),['toilet','toilet-seat']);
 });

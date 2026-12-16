@@ -1,5 +1,6 @@
 // A fixed walk-in panel, projected directly onto the 5760 x 2880 sphere.
 // Dimensions in metres. The back wall and camera match banho-suite-ceramica.
+import {glassDetail} from './vidro.mjs';
 import sharp from 'sharp';
 import {walkIn,matte,showerSpace} from './banho-suite-outline.mjs';
 import {bathroomRect,bathroomPatch,screenModels,screenPreview} from '../lib/suiteBathroom.js';
@@ -10,7 +11,7 @@ const focal=2880/Math.PI,post=2886;
 const {eye,panel:depth,angle:theta}=showerSpace;
 const azimuth=(lateral,z)=>2880+focal*(Math.atan2(lateral,z)-.547);
 const project=(x,h,z=depth)=>1440+focal*Math.atan((eye-h)*Math.cos(theta(x))/z);
-const start=azimuth(depth*Math.tan(theta(post))-1.2,depth);
+const fixedStart=azimuth(depth*Math.tan(theta(post))-1.2,depth);
 
 const reference='scripts/variants/banho-suite/resguardo/vidro-cromado.png';
 const clamp=t=>Math.max(0,Math.min(1,t));
@@ -28,7 +29,7 @@ function camera(x,y){
   return [550+focus*Math.sin(a)/z,715-focus*(cp*t-sp*Math.cos(a))/z];
 }
 
-async function optics(){
+export async function optics(){
   const {data,info}=await sharp(reference).removeAlpha().raw().toBuffer({resolveWithObject:true});
   if(info.width!==1100 || info.height!==1430)throw new Error('Verificar o enquadramento do vidro.');
   const sample=(x,y,c)=>{
@@ -49,7 +50,7 @@ async function optics(){
 // The chrome reference is lit by warm limestone on one side and cool
 // daylight on the other. Keep the fine variation and roll off highlights
 // differently for satin black, bright chrome and brushed brass.
-function finish(name,sample,x,y){
+export function finish(name,sample,x,y){
   const r=sample(x,y,0),g=sample(x,y,1),b=sample(x,y,2);
   const v=(.22*r+.68*g+.1*b)/255,peak=soft((v-.73)/.27);
   if(name==='Preto'){
@@ -69,7 +70,7 @@ const glint=[255,235,203],glass=[113,141,143];
 // Derive the window and downlight reflections from the two changes in
 // the reference: the reflected window is less amber than the limestone,
 // and the recessed lights are brighter than the ceiling around them.
-function reflect(over,sample,u,v){
+export function reflect(over,sample,u,v){
   if(u>624&&u<926&&v>256&&v<672){
     const edge=band(u,624,926,24)*band(v,256,672,30);
     const r=sample(u,v,0),g=sample(u,v,1),b=sample(u,v,2);
@@ -89,6 +90,8 @@ function reflect(over,sample,u,v){
 }
 
 function panel(model,source,occluders){
+  const sliding=model.style==='correr';
+  const start=sliding?azimuth(-showerSpace.west,depth):fixedStart;
   const {sample,metal}=source;
   const h=model.height/100,metalAt=(u,v)=>finish(model.finish,sample,u,v);
   const buf=Buffer.alloc(width*height*4);
@@ -142,7 +145,7 @@ function panel(model,source,occluders){
           // The taller panel lifts the front clip more than the wall plate.
           const lift=(h-1.95)/.05;
           let mount=0,refY=0;
-          if(u>240&&u<390&&v<390){
+          if(!sliding&&u>240&&u<390&&v<390){
             refY=v+lift*(36.08-10.71*clamp((v-129.76)/100.52));
             if(refY>140&&refY<340){
               const d=refY-255;
@@ -154,6 +157,7 @@ function panel(model,source,occluders){
           if(head>=0&&side>=0&&foot>=0&&postDist<1){
             // Mild absorption across a clear pane, no opaque fill.
             over(glass,.044+.043*sq(side/(post-start)));
+            glassDetail(model.style,over,side/(post-start),head/(head+foot),head,foot,post-start);
             reflect(over,sample,u,v);
           }
           // Highlights vary along polished edges as the incidence changes.
@@ -171,7 +175,7 @@ function panel(model,source,occluders){
             over(glint,.22*flare*bell(side/2.8));
             over(light,1.22*flare*bell(side/1.1));
           }
-          if(mount)over(metalAt(u,refY),mount);
+          if(mount&&model.style!=='correr')over(metalAt(u,refY),mount);
           if(postDist>=0&&postDist<13.2&&head>=-1.28&&foot>=0){
             // The profile in the photo leans slightly toward the centre.
             // Straighten its two edges on the sphere and keep the reflections.

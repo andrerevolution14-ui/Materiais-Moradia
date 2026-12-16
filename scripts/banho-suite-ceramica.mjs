@@ -1,16 +1,18 @@
 // Run from the repository root. Measure surfaces in the 5760 × 2880 sphere,
 // then bake once for both viewers, using lighting from the source and two renders.
+import {wetTiles,marbleWalls,bathroomWallSize} from '../lib/materials.js';
 import sharp from 'sharp';
 import {openBackground,writeBackground} from './banho-suite-fundo.mjs';
 import {writeShowerWall} from './banho-suite-duche.mjs';
 import {writeBasinBack,extendBasinWall} from './banho-suite-lavatorio.mjs';
-import {lighting,relief} from './banho-suite-luz.mjs';
+import {sampleTiles} from './bathroom-tiles.mjs';
+import {lighting} from './banho-suite-luz.mjs';
 import {readFileSync} from 'node:fs';
 import {W,H,root,outlines,matte,glass,floorGap,gridOcclusion,drainCoverage} from './banho-suite-outline.mjs';
 import {bathroomRect,bathroomPatch} from '../lib/suiteBathroom.js';
 import {mkdirSync} from 'node:fs';
 const json=n=>JSON.parse(readFileSync('data/'+n+'.json'));
-const spec=json('ia-variants').banho_suite,products=json('products');
+const spec=json('ia-variants').banho_suite;
 const photo=await sharp(root+'/hd/banho_suite.webp').removeAlpha().raw().toBuffer();
 const N=W*H, focal=H/Math.PI;
 const plane=(buf,width=W,height=H)=>sharp(buf,{raw:{width,height,channels:1}}).greyscale();
@@ -42,10 +44,10 @@ async function illumination(alpha){
 }
 const u=new Float32Array(N),v=new Float32Array(N),light=new Float32Array(N);
 const gloss=new Uint8Array(N),planeId=new Uint8Array(N),grout=new Uint8Array(N),bevel=new Uint8Array(N);
-// Meet at the surveyed corner rays. Keep the same .60 m module on all
+// Meet at the surveyed corner rays. Keep the same 1.20 m module on all
 // planes, including the continuation of the window wall in the mirror.
 const tangent=x=>Math.tan((x-H)/focal+.547);
-const size=.6,back=2.97,eye=1.5;
+const size=bathroomWallSize,back=2.97,eye=1.5;
 const left=-back*tangent(2288),right=back*tangent(2768),near=left/tangent(568);
 const doorway=Math.round((Math.PI-Math.atan(right/near)-.547)*focal+H);
 const sill=[[1250,412,2458],[1400,432,2420],[1500,461,2400],[1600,497,2372],
@@ -222,7 +224,7 @@ function project(p,x,y,flat,lum,exposure){
 
 // Integrate projected grout and the raised, lit lip over each pixel.
 // Use one-sided derivatives at a cutout, without sampling another plane.
-function joints(p){
+function joints(p,tw=size,th=size){
   const face=planeId[p];
   if(face>=6){grout[p]=bevel[p]=0;return;}
   let left=p%W?p-1:p+W-1,up=p-W;
@@ -230,8 +232,9 @@ function joints(p){
   if(planeId[up]!==face)up=planeId[p+W]===face?p+W:p;
   let shadow=0,rim=0;
   for(const q of [u,v]){
-    const width=Math.max(.00025,Math.hypot(q[p]-q[left],q[p]-q[up])*size);
-    const off=(q[p]-Math.round(q[p]))*size;
+    const spacing=q===u?tw:th;
+    const width=Math.max(.00025,Math.hypot(q[p]-q[left],q[p]-q[up])*spacing);
+    const off=(q[p]-Math.round(q[p]))*spacing;
     const a=off-.5*width,b=off+.5*width;
     shadow=Math.max(shadow,(Math.min(.0011,b)-Math.max(-.0011,a))/width);
     rim=Math.max(rim,(Math.min(-.0011,b)-Math.max(-.00235,a))/width);
@@ -239,52 +242,34 @@ function joints(p){
   grout[p]=Math.round(255*shadow);
   bevel[p]=Math.round(255*rim);
 }
-async function sampleTiles(id){
-  const item=products.find(p=>p.id===id);
-  const img=sharp(item.image.replace('assets/','public/catalog/'));
-  const {width,height}=await img.metadata();
-  const dim=512;
-  const floor=id.endsWith('60')||item.part==='floor-wet';
-  const urban=id.startsWith('urban-');
-  const h=Math.round(height*(floor?(urban?.615:.95):urban?.288:id==='certeca-compacto-parede'?.48:.98));
-  const w=floor?h:Math.round(width*(urban?.592:.98));
-  const cols=Math.max(1,Math.floor(w/h));
-  const chips=[];
-  const grain=await relief(floor);
-  const strength=urban?1.23:id.includes('bali')?1.08:.32;
-  const gaia=id==='certeca-gaia-cinza';
-  for(let i=0;i<cols;i++){
-    const chip=await img.clone().extract({left:Math.round((width-w)/2+(w-h)*i/Math.max(1,cols-1)),top:Math.round((height-h)/2),width:h,height:h}).resize(dim,dim).removeAlpha().raw().toBuffer();
-    const local=gaia?await sharp(chip,{raw:{width:dim,height:dim,channels:3}}).blur(2).raw().toBuffer():null;
-    for(let y=0;y<dim;y++)for(let x=0;x<dim;x++){
-      const k=(y*dim+x)*3;
-      const detail=strength*(grain(x,y)+.45*grain(121+((x+y)>>1),285+((x-y)>>1)));
-      for(let c=k;c<k+3;c++){
-        const base=gaia ? .64*chip[c]+.36*local[c] : chip[c];
-        chip[c]=Math.round(clamp(base+detail,0,255));
-      }
-    }
-    const levels=[chip];
-    for(let k=1;k<=5;k++)levels.push(await sharp(chip,{raw:{width:dim,height:dim,channels:3}}).resize(dim>>k,dim>>k).raw().toBuffer());
-    chips.push(levels);
-  }
-  return {chips,polished:item.description==='Brilhante',dim};
-}
 const inPatch=basin
   ? p=>p>=1568*W&&p<1796*W&&p%W>=3178&&p%W<3582
   : open||column ? p=>p>=1078*W&&p<2062*W&&p%W>=2218&&p%W<3262 : null;
 async function bake(id,file,mask,flat){
   const {chips,polished,dim}=await sampleTiles(id);
+  if(flat){
+    const {w,h}=wetTiles[id];
+    for(let p=0;p<N;p++)if(mask[p]){u[p]*=size/w;v[p]*=size/h;}
+    for(let p=0;p<N;p++)if(mask[p])joints(p,w,h);
+  }
   const rgb=Buffer.alloc(N*3);
-  const warm=flat?[1.086,.983,.862]:[1.085,.985,.882], shine=[1,.95,.88];
+  const stone=!!marbleWalls[id],white=stone||/compacto|carrara|branco/.test(id);
+  const warm=white?[1,1,1.005]:[1.022,1,.975], shine=[1,1,.998];
   const knee=polished?215:234,roll=255-knee;
   for(let p=0;p<N;p++){
     if(!mask[p]||(inPatch&&!inPatch(p)))continue;
     const a=u[p],b=v[p],i=Math.floor(a),j=Math.floor(b);
     const seed=((i*17+j*31+i*j*7+8192)*2654435761)>>>0;
     let s=a-i,t=b-j;
-    if(seed&1)s=1-s;
-    if(seed&2)t=1-t;
+    // Cut adjacent panels from different areas of the slab. Maintain the
+    // vein direction across the joints without a kaleidoscopic reflection.
+    if(stone){
+      s=.79*s+.21*((i*3+j*5+19)%7)/6;
+      t=.79*t+.21*((j*2+i*3+13)%5)/4;
+    }else{
+      if(seed&1)s=1-s;
+      if(seed&2)t=1-t;
+    }
     const next=p%W===W-1?p-W+1:p+1;
     const prev=p%W?p-1:p+W-1;
     const xStep=planeId[next]===planeId[p]?next:planeId[prev]===planeId[p]?prev:p;
@@ -296,12 +281,20 @@ async function bake(id,file,mask,flat){
     const x0=Math.min(stride-2,x|0),y0=Math.min(stride-2,y|0),dx=x-x0,dy=y-y0;
     const offset=(y0*stride+x0)*3;
     const joint=grout[p]/255,rim=bevel[p]/255;
-    const scale=light[p]*(1+.008*(seed%5-2));
+    const scale=light[p]*(1+(stone?.003:.008)*(seed%5-2));
+    // Broad window reflection in the polished face and softer grazing falloff.
+    let spec=0;
+    if(stone && planeId[p]===4){
+      const x=p%W,y=(p/W)|0;
+      const window=gauss((x-3010)/96)*gauss((y-1450)/313);
+      const led=gauss((y-1671-.09*(x-3430))/20)*gauss((x-3444)/206);
+      spec=window*16+led*18+13*gauss((x-3644)/31)*gauss((y-1352)/191);
+    }
     for(let c=0;c<3;c++){
       const k=offset+c,q=k+3*stride;
       const texture=((1-dx)*buf[k]+dx*buf[k+3])*(1-dy)+((1-dx)*buf[q]+dx*buf[q+3])*dy;
-      const diffuse=(texture*(1-.366*joint)+joint*8+rim*35)*scale*warm[c];
-      const l=diffuse+gloss[p]/255*shine[c]*(polished?47:9)*(1-joint);
+      const diffuse=(texture*(1-(stone?.225:.34)*joint)+joint*(id==='piso-marquina'?46:8)+rim*(stone?18:32))*scale*warm[c];
+      const l=diffuse+(spec+gloss[p]/255*shine[c]*(polished?56:9))*(1-joint);
       rgb[p*3+c]=Math.round(l>knee?knee+roll*(1-Math.exp((knee-l)/roll)):l);
     }
   }
@@ -317,7 +310,11 @@ async function bake(id,file,mask,flat){
     valid[p]=Math.min(12,valid[from])-1;
     for(let k=0;k<3;k++)rgb[p*3+k]=rgb[from*3+k];
   }
-  if(flat)await showerFloor(id,rgb,mask);
+  if(flat){
+    await showerFloor(id,rgb,mask);
+    const {w,h}=wetTiles[id];
+    for(let p=0;p<N;p++)if(mask[p]){u[p]*=w/size;v[p]*=h/size;}
+  }
   const image=sharp(rgb,{raw:{width:W,height:H,channels:3}});
   await image.clone().resize(1774,887).webp({quality:92}).toFile('public'+file);
   const hd=await image.webp({quality:93}).toFile('public'+file.replace('/pano/','/pano/hd/'));

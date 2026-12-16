@@ -1,3 +1,4 @@
+import {facade} from './atelier-modelos.mjs';
 // Generate only the vanity with node scripts/banho-suite-pecas.mjs bath-furniture.
 // Coordinates refer to the native 5760 × 2880 equirectangular photograph.
 import sharp from 'sharp';
@@ -74,7 +75,7 @@ function oak(read,u,v,side){
 const keyChannel=[535,547,563,578,592,605,618,630,641,652,663,673,682,690,699,706,713,719,725,730,735,740,743,747,750,753];
 const keyFoot=[786,814,839,862,883,903,920,936,951,964,976,987,997,1006,1015,1023,1030,1037,1042,1048,1052,1056,1059,1061,1062,1063];
 function lacquer(read,u,v,side){
-  if(side)return [235,229,217];
+  if(side)return [233,233,233];
   const dx=Math.abs(u-.5);
   const x=u<.5?mix(187,628,2*u):mix(642,1171,2*u-1);
   const s=(x-180)/40,i=Math.floor(s);
@@ -84,7 +85,7 @@ function lacquer(read,u,v,side){
   const gap=12+19*(1-2*dx);
   const y=v<cut?top-7-(1-v/cut)*33:mix(top+gap+9,bottom-6,clamp((v-end)/(1-end)));
   const [r,g,b]=read(x,y);
-  const color=[r*1.044,g*1.09,b*1.139];
+  const color=Array(3).fill((r+g+b)*.36);
   if(v>=cut && v<end)return light(color,.382+.41*smooth((v-cut)/(end-cut)));
   const slit=v>=end?gauss(dx/.00243):0;
   const specular=24*gauss((v-end-.004)/.005)+15*gauss((dx-.0036)/.0021)*(v>=end);
@@ -117,10 +118,7 @@ const finishes={key:lacquer,play:oak,avoreli:almond};
 const samples=4;
 export async function renderVanity(id,rect,output){
   const {width,height,top}=rect;
-  const model=id.split('-')[1],finish=finishes[model];
-  const source=products.find(p=>p.id===id).image.replace('assets/','public/catalog/');
-  const read=model==='key'?await texture('scripts/variants/banho-suite/key.webp',1372):
-    await texture(source,model==='play'?1440:1500);
+  const finish=await vanityMaterial(id);
   const basin=await matte(...geometry.basin,rect);
   const rgba=Buffer.alloc(width*height*4);
   const tan=Float64Array.from({length:samples*height},(_,i)=>slope(top+(i+.5)/samples));
@@ -147,7 +145,7 @@ export async function renderVanity(id,rect,output){
           const fold=side?1-.37*gauss((edge+1)/2.1):1-.19*gauss(edge/1.15);
           const shade=diffuse*(1-.081*v-.058*gauss((1-v)/.155))*contact*fold*(1-.34*gauss(foot/1.45));
           const specular=21*gauss((edge-1.45)/.9)+6*glow+4*gauss((u-.43)/.28);
-          const color=light(finish(read,u,v,side),shade,specular);
+          const color=light(finish(u,v,side),shade,specular);
           r+=color[0];g+=color[1];b+=color[2];n++;
         }
       }
@@ -161,4 +159,13 @@ export async function renderVanity(id,rect,output){
   }
   const {size}=await sharp(rgba,{raw:{width,height,channels:4}}).webp({lossless:true,effort:5}).toFile(output);
   console.log(id,size);
+}
+
+export async function vanityMaterial(id,room='suite'){
+  const model=id.split('-')[1],finish=finishes[model];
+  if(model==='ripado'||model==='nicho')return (u,v,side)=>facade(model,u,v,side,room);
+  const source=products.find(p=>p.id===id).image.replace('assets/','public/catalog/');
+  const read=model==='key'?await texture('scripts/variants/banho-suite/key.webp',1372):
+    await texture(source,model==='play'?1440:1500);
+  return (u,v,side)=>finish(read,u,v,side);
 }

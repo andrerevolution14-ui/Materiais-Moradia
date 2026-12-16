@@ -1,5 +1,5 @@
 import {store} from '../../../../../lib/server/store';
-import {viewFor, byId, roomById} from '../../../../../lib/catalog.server';
+import {viewFor, byId, roomById, allowedFor, historicChoice, partLabels} from '../../../../../lib/catalog.server';
 import {isAdmin} from '../../../../../lib/server/auth';
 import {handle, json, fail, body} from '../../../../../lib/server/http';
 export const dynamic = 'force-dynamic';
@@ -8,7 +8,12 @@ export const GET = handle(async (request, {params}) => {
   const denied = guard(request); if (denied) return denied;
   const session = await store.getSession((await params).slug);
   if (!session) return fail(404, 'Sessão não encontrada.');
-  return json({...viewFor(session, {admin: true}), requests: await store.listRequests(session.slug)});
+  const [requests,rows]=await Promise.all([store.listRequests(session.slug),store.listSelectionHistory(session.slug)]);
+  const history=rows.map(({room,part,before,after,at})=>({
+    room:roomById.get(room)?.label||room, part:partLabels[part]||part, at,
+    before:historicChoice(room,part,before), after:historicChoice(room,part,after),
+  }));
+  return json({...viewFor(session, {admin: true}), requests, history});
 });
 /** PATCH: {name?, notes?, allow?: {room, product, on}} — liga/desliga um material no catálogo do cliente. */
 export const PATCH = handle(async (request, {params}) => {
@@ -21,10 +26,10 @@ export const PATCH = handle(async (request, {params}) => {
   if (b.allow) {
     const {room, product, on} = b.allow, p = byId.get(product);
     if (!roomById.has(room) || !p || !roomById.get(room).parts.includes(p.part)) return fail(400, 'Material inválido para esta divisão.');
-    const set = new Set(session.allowed[room] || []);
+    const set = new Set(allowedFor(session,room));
     on ? set.add(product) : set.delete(product);
     patch.allowed = {...session.allowed, [room]: [...set]};
-    if (!on) { const sel = {...(session.selections[room] || {})}; if ((sel[p.part] || '').split('#')[0] === product) { delete sel[p.part]; patch.selections = {...session.selections, [room]: sel}; } }
+    // Availability changes must never overwrite a buyer’s saved choices.
   }
   await store.updateSession(slug, patch);
   return json({ok: true});

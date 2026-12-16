@@ -1,3 +1,4 @@
+import {roomCatalog} from '../lib/catalog.server.js';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -15,9 +16,14 @@ async function opacity(file,{left,top,width,height}){
   return (x,y)=>data[(y-top)*width+x-left];
 }
 
-test('As duas casas de banho oferecem três cubas de pousar e três de embutir',()=>{
+test('As três casas de banho oferecem as mesmas cinco cubas de pousar e três de embutir',()=>{
   assert.deepEqual(recessed.map(id=>basinModels[id].name),['Charm','Easy','Mia']);
-  assert.equal(options.basin.length,6);
+  assert.equal(Object.keys(basinModels).length,8);
+  for(const id of ['wc-suite','wc-comum','wc-servico']){
+    const ids=roomCatalog(id).find(g=>g.part==='basin').products;
+    assert.deepEqual(ids.slice(5),recessed);
+    assert.deepEqual([...ids].sort(),Object.keys(basinModels).sort());
+  }
   const available=read('room-products'), products=read('products');
   for(const id of options.basin){
     for(const room of ['wc-servico','wc-suite'])assert.ok(available[room].includes(id),room+' '+id);
@@ -44,10 +50,10 @@ test('WC social · o tampo não invade o móvel e a parede acompanha o revestime
     for(const [x,y] of [[3260,1855],[3400,1850],[3450,1900],[3570,1900]])assert.equal(alpha(x,y),255,wall);
     assert.equal(alpha(3400,1818),0,'torneira');
     assert.equal(alpha(3450,2000),0,'tampo');
-    for(const basin of [null,...options.basin]){
+    for(const basin of [null,...Object.keys(basinModels)]){
       for(const vanity of options['bath-furniture']){
         const layers=wcLayers(part=>({basin,'bath-furniture':vanity,'basin-tap':'torneira-hao'})[part]);
-        assert.deepEqual(wcBasinPatches([{variant},...layers]),isInsetBasin(basin)?[back,wcBasinPatch(basin)]:[]);
+        assert.deepEqual(wcBasinPatches([{variant},...layers]),basin?[back,wcBasinPatch(basin)]:[]);
       }
     }
   }

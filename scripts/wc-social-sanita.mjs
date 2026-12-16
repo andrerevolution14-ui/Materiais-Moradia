@@ -1,3 +1,5 @@
+import {sampleTiles} from './bathroom-tiles.mjs';
+import {bathroomWallSize} from '../lib/materials.js';
 // Bake small local layers in the same camera as the walls. All lengths in metres.
 // Run from the project root: node scripts/wc-social-sanita.mjs
 import sharp from 'sharp';
@@ -6,7 +8,7 @@ import {wcParts,toiletRect} from '../lib/wcSocial.js';
 
 const root='public/pano/ia/wc_social/sanita', read=f=>JSON.parse(readFileSync('data/'+f+'.json'));
 mkdirSync(root,{recursive:true});
-const scope=read('scope'), products=read('products');
+const scope=read('scope');
 const panos=read('ia-variants').wc_social;
 const rect=toiletRect, {left,top,width:W,height:H}=rect;
 const px=2880/Math.PI, angle=Math.atan2(5,12), depth=1.482, camera=1.5;
@@ -26,55 +28,40 @@ async function prepareTiles() {
   const blend=await image(cover,1).erode(18).blur(5).greyscale().raw().toBuffer();
   const base=await sharp('public/pano/hd/wc_social.webp').extract(rect).removeAlpha().raw().toBuffer();
   const line=x=>1440+px*Math.atan(camera*Math.cos((x-2880)/px+angle)/depth)-2;
-  for(const kind of ['wall-tile','floor-wet']){
-    const floor=kind==='floor-wet', dim=floor?512:576;
-    for(const id of [...Object.keys(panos[kind].images),...floor?[]:['original']]){
-      const product=products.find(m=>m.id===id);
-      let chips=[];
-      if(product){
-        const src=sharp(product.image.replace('assets/','public/catalog/'));
-        const {width:w,height:h}=await src.metadata();
-        const margin=id==='urban-bege-60'?.19:.025;
-        const ch=floor?h-2*Math.floor(h*margin):Math.round(h*(id.startsWith('urban-')?.288:id==='certeca-compacto-parede'?.48:.98));
-        const cw=floor?ch:Math.round(w*(id.startsWith('urban-')?.592:.98));
-        const n=Math.floor(cw/ch);
-        for(let i=0;i<n;i++)chips.push(await src.clone().extract({left:Math.round((w-cw)/2+(cw-ch)*i/Math.max(1,n-1)),top:Math.round((h-ch)/2),width:ch,height:ch}).resize(dim,dim).removeAlpha().raw().toBuffer());
-      }
+  // Floor patches are baked with the floor by atelier-acabamentos.
+  const kind='wall-tile';
+  for(const id of [...Object.keys(panos[kind].images),'original']){
+      const product=id!=='original';
+      const {chips:pyramid,dim}=product?await sampleTiles(id,()=>0):{chips:[],dim:512};
+      const chips=pyramid.map(levels=>levels[0]);
       const rgba=Buffer.alloc(W*H*4);
       for(let j=0;j<H;j++)for(let i=0;i<W;i++){
         const p=j*W+i,x=left+i+.5,y=top+j+.5;
-        if(!blend[p] || (floor ? y<line(x) : y>=line(x)))continue;
-        const [yaw,pitch]=dir(x,y), dist=floor?camera/Math.tan(pitch):depth/Math.cos(yaw);
-        const side=dist*Math.sin(yaw), forward=dist*Math.cos(yaw), h=camera-dist*Math.tan(pitch);
-        const a=(floor?.73481947-forward:side+.07799375)/.6, b=floor?(side+.07799375)/.6:h/.6;
+        if(!blend[p] || y>=line(x))continue;
+        const [yaw,pitch]=dir(x,y), dist=depth/Math.cos(yaw);
+        const side=dist*Math.sin(yaw), h=camera-dist*Math.tan(pitch);
+        const a=(side+.07799375)/bathroomWallSize,b=h/bathroomWallSize;
         const ia=Math.floor(a),ib=Math.floor(b);
         let s=a-ia,t=b-ib, index=0;
-        if(floor) {
-          const rot=((ia*3+ib+ia*ib)%4+4)%4;
-          for(let k=0;k<rot;k++)[s,t]=[t,1-s];
-        } else {
+        {
           const key=ia*17+ib*31+ia*ib*7+1440;
-          if(key&1)s=1-s;if(key&2)t=1-t;
+          const marble=id.startsWith('parede-');if(marble?ia&1:key&1)s=1-s;if(marble?ib&1:key&2)t=1-t;
           if(chips.length)index=(key>>2)%chips.length;
         }
         const offset=3*(Math.round(t*(dim-1))*dim+Math.round(s*(dim-1)));
         const seam=clamp(1.02-275*Math.min(s,t,1-s,1-t));
         const d=y-line(x);
-        const sun=clamp((x-2731)/198+.001*(y-2320));
-        const light=floor ? .365+(.445+.155*clamp((y-2214)/80))*sun*sun*(3-2*sun)
-            +.048*clamp((y-2320)/44)+.05*gauss((x-2500)/95)
-          : .78+.11*clamp(h/.42)-.33*gauss((side-.095)/.18)*gauss((h-.15)/.23);
+        const light=.78+.11*clamp(h/.42)-.33*gauss((side-.095)/.18)*gauss((h-.15)/.23);
         const shade=light*(1-.12*Math.exp(-Math.abs(d)/3))*(1-.22*seam);
         for(let k=0;k<3;k++){
           let v;
           if(!product) v=base[(Math.min(39,Math.abs((j+30)%78-39))*W+i)*3+k]*(light/.86);
-          else v=chips[index][offset+k]*(floor?[.925,.9,.865]:[1.015,.964,.898])[k]*shade;
+          else v=chips[index][offset+k]*.99*shade;
           rgba[4*p+k]=Math.min(255,Math.round(v));
         }
         rgba[4*p+3]=Math.round(blend[p]*(1-paper[p]/255));
       }
       await write(kind+'-'+id,image(rgba));
-    }
   }
 }
 
@@ -138,7 +125,7 @@ function light(pt,n,black,finish,ao) {
   const horizontal=clamp(nz);
   const sun=.476+.16*ny+.112*nx+.46*horizontal+.055*clamp(x/.47)-.12*clamp((.37-z)/.20);
   const top=finish==='lid',ceramic=finish==='body';
-  const base=black?(ceramic?[45,44,43]:[49,48,47]):(top?[253,237,216]:[250,233,212]);
+  const base=black?(ceramic?[45,44,43]:[49,48,47]):(top?[244,244,245]:[239,239,240]);
   const reflect=eye.map((v,k)=>2*dot(n,eye)*n[k]-v);
   const edge=(1-clamp(dot(eye,n)))**3;
   const glare=(black?1:.64)*(Math.pow(clamp(spec([.74,.65,2.4])),ceramic?240:95)*83+
@@ -150,7 +137,7 @@ function light(pt,n,black,finish,ao) {
     +gauss((nx-.42)/.07)*gauss((nz+.04)/.28)*(black?28:18)
     +gauss((nx+.12)/.12)*gauss((nz+.09)/.20)*(black?7:10)
     +gauss((x-.367)/.09)*gauss((y-.113)/.185)*horizontal*(black?17:5);
-  return base.map((v,k)=>Math.min(255,(v*sun+(glare+led+broad)*[1,.948,.85][k])*ambient));
+  return base.map((v,k)=>Math.min(255,(v*sun+(glare+led+broad)*[1,.994,.985][k])*ambient));
 }
 function loft(buf,depths,rings,black,finish){
   const rows=rings.map(({points,ao},i)=>points.map((pt,j)=>{

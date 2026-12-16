@@ -1,3 +1,6 @@
+import {basinCards} from './banho-amostras.mjs';
+import {samples} from './atelier-modelos.mjs';
+import {extraCabinets,extraBowls,screens} from '../lib/materials.js';
 // Run with node scripts/banho-suite-pecas.mjs. Local WebP patches let the
 // browser update just the changed finish, without generating permutations.
 import sharp from 'sharp';
@@ -28,17 +31,20 @@ for(const [part,[paths,exclude]] of Object.entries(geometry)){
     continue;
   }
   if(part==='basin'){
-    await renderBasins(scope.options.basin);
+    await samples();
+    const ids=[...scope.options.basin,...Object.keys(extraBowls)];
+    await renderBasins(ids);
+    await basinCards(ids);
     continue;
   }
   if(part==='bath-furniture'){
-    for(const product of scope.options[part]){
+    for(const product of [...scope.options[part],...Object.keys(extraCabinets)]){
       await renderVanity(product,rect,'public'+bathroomPatch(part,product));
     }
     continue;
   }
   if(part==='shower-screen'){
-    await renderPanels(scope.options[part]);
+    await renderPanels([...new Set([...scope.options[part],...Object.keys(screens)])]);
     continue;
   }
   if(part==='shower-tap'){

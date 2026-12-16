@@ -1,6 +1,8 @@
 // Run from the project root with node scripts/wc-social-walls.mjs.
 // Project each catalogue sample onto the WC walls in the same metric frame as
 // wc-social-floor.py. Bake WebP overlays offline, never in the tablet browser.
+import {sampleTiles} from './bathroom-tiles.mjs';
+import {bathroomWallSize,marbleWalls} from '../lib/materials.js';
 import sharp from 'sharp';
 import {readFileSync} from 'node:fs';
 import {ceilingOutline,wcParts} from '../lib/wcSocial.js';
@@ -59,7 +61,7 @@ if(basinOnly){
   for(let y=1810;y<1980;y++)mask.fill(255,y*W+3160,y*W+3690);
 }
 const clamp = (x,lo=0,hi=1) => Math.min(hi,Math.max(lo,x));
-const pitch = Math.PI/H, size=.60, camera=1.50;
+const pitch = Math.PI/H, size=bathroomWallSize, camera=1.50;
 const tan=Float64Array.from({length:H},(_,y)=>Math.tan((y+.5-H/2)*pitch));
 const sin=Float64Array.from({length:W},(_,x)=>Math.sin((x+.5-W/2)*pitch));
 const cos=Float64Array.from({length:W},(_,x)=>Math.cos((x+.5-W/2)*pitch));
@@ -130,37 +132,22 @@ for(let p=0;p<N;p++)if(mask[p]){
   joint[p]=Math.round(255*Math.max(coverage(gridU,p,x,y),coverage(gridV,p,x,y)));
 }
 // Use a small mip pyramid on the receding walls to avoid shimmering grain.
-const tile=576;
 async function material(id) {
-  const item=products.find(p=>p.id===id);
-  const source=item.image.replace('assets/','public/catalog/');
-  const img=sharp(source), {width,height}=await img.metadata();
-  // Crop the printed face inside the white product surround. Preserve the
-  // aspect of the grain by sampling square windows rather than stretching it.
-  const heightRatio=id.startsWith('urban-') ? .288 : id==='certeca-compacto-parede' ? .48 : .98;
-  const h=Math.round(height*heightRatio), w=Math.round(width*(id.startsWith('urban-') ? .592 : .98));
-  const cols=Math.floor(w/h), patches=[];
-  for(let i=0;i<cols;i++){
-    const chip=await img.clone().extract({left:Math.round((width-w)/2+(w-h)*i/Math.max(1,cols-1)),top:Math.round((height-h)/2),width:h,height:h})
-      .resize(tile,tile).removeAlpha().raw().toBuffer();
-    const levels=[chip];
-    for(let k=1;k<=5;k++) levels.push(await sharp(chip,{raw:{width:tile,height:tile,channels:3}})
-      .resize(tile>>k,tile>>k).raw().toBuffer());
-    patches.push(levels);
-  }
+  const {dim:tile,chips:patches,polished}=await sampleTiles(id,()=>0);
+  const cols=patches.length;
   const preview=!basinOnly && await sharp(patches[0][0],{raw:{width:tile,height:tile,channels:3}})
     .resize(320,192).webp({quality:90}).toFile('public/catalog/previews/wc-social-'+id+'.webp');
-  const polished=item.description==='Brilhante';
+  const stone=!!marbleWalls[id];
   const rgb=Buffer.alloc(N*3);
-  const warmth=[1.015,.964,.898], shine=[1,.94,.85];
+  const warmth=stone||/compacto|branco/.test(id)?[1,1,1.005]:[1.02,1,.977], shine=[1,1,.997];
   const gloss=polished?1:.19;
   for(let p=0;p<N;p++){
     if(!mask[p]) continue;
     const a=gridU[p], b=gridV[p], i=Math.floor(a), j=Math.floor(b);
     let s=a-i, t=b-j;
     const key=(i*17+j*31+i*j*7+1440);
-    if (key&1) s=1-s;
-    if (key&2) t=1-t;
+    if (stone?i&1:key&1) s=1-s;
+    if (stone?j&1:key&2) t=1-t;
     const next = p%W===W-1 ? p-W+1 : p+1;
     const nx = group[p]===group[next] ? next : p-1;
     const footprint=Math.max(Math.abs(a-gridU[nx]),Math.abs(b-gridV[nx]),Math.abs(b-gridV[p+W]))*tile;
@@ -176,7 +163,7 @@ async function material(id) {
       const n=h+k,m=n+3*dim;
       const sample=((1-fx)*chip[n]+fx*chip[n+3])*(1-fy)+((1-fx)*chip[m]+fx*chip[m+3])*fy;
       const base=sample*warmth[k]*(light-led*.105);
-      const surface=base*(1-grout*.24)+grout*7;
+      const surface=base*(1-grout*.24)+grout*(id==='parede-marquina'?38:7);
       const out=surface+shine[k]*spec*(gloss*34+led*59);
       rgb[3*p+k]=Math.round(out>234?234+21*(1-Math.exp((234-out)/21)):out);
     }

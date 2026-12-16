@@ -1,1 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60"><rect width="60" height="60" rx="12" fill="#27352c"/><text x="30" y="39" text-anchor="middle" fill="#f5f3ee" font-family="Georgia" font-size="26">XXV</text></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+ <title>Domaine XXV</title>
+ <rect width="64" height="64" rx="13" fill="#201e1c"/>
+ <path fill="#f8f3ea" d="M32 10 57 23 32 36 7 23Z"/>
+ <path fill="#d4ae80" d="m7 32 5-2.6L32 40l20-10.6 5 2.6-25 13Z"/>
+ <path fill="#f8f3ea" d="m7 41 5-2.6L32 49l20-10.6 5 2.6-25 13Z"/>
+</svg>

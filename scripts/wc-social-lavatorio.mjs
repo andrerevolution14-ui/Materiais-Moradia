@@ -1,6 +1,8 @@
+import {placeBowl} from './banho-cubas.mjs';
 // Project the photographed recessed tops onto the smaller vanity. The old
 // vessel also hides a strip of the wall, restored separately for each tile.
 import {mkdirSync} from 'node:fs';
+import {deckReader} from './vanity-deck.mjs';
 import sharp from 'sharp';
 import {wcBasinPatch,wcBasinRect,wcParts} from '../lib/wcSocial.js';
 import {basinModels,isInsetBasin} from '../lib/suiteBathroom.js';
@@ -9,11 +11,8 @@ import {matte} from './banho-suite-outline.mjs';
 const {left,top,width,height}=wcBasinRect;
 const raw={width,height,channels:4};
 const clamp=t=>Math.max(0,Math.min(1,t));
-const lerp=(a,b,t)=>a+(b-a)*t;
 const smooth=t=>clamp(t)**2*(3-2*clamp(t));
-const scale=2880/Math.PI;
-const angle=x=>(x-2880)/scale-Math.atan2(12,5);
-const slope=y=>Math.tan((y-1440)/scale);
+const lerp=(a,b,t)=>a+(b-a)*t;
 const front=[[3021,1983],[3061,2007],[3121,2043],[3181,2076],[3241,2106],[3301,2134],
   [3361,2158],[3421,2179],[3501,2203],[3561,2219],[3601,2229],[3640,2238],
   [3671,2192],[3701,2145],[3731,2093],[3761,2037],[3791,1971]];
@@ -70,59 +69,32 @@ export async function restoreWall(id,rgb){
   await save(id,rgba);
 }
 
-// The back and front corners in the registered rectilinear photographs.
-const corners={
-  charm:[[480,304],[1273,424],[1124,738],[155,481]],
-  easy:[[505,306],[1273,435],[1131,741],[156,475]],
-  mia:[[505,308],[1270,443],[1128,749],[158,475]],
-};
-function projection([[x,y],[a,b],[c,d],[e,f]]){
-  const det=(a-c)*(f-d)-(e-c)*(b-d);
-  const g=((x-a+c-e)*(f-d)-(y-b+d-f)*(e-c))/det;
-  const h=((a-c)*(y-b+d-f)-(b-d)*(x-a+c-e))/det;
-  return (u,v)=>[
-    (x+((1+g)*a-x)*u+((1+h)*e-x)*v)/(1+g*u+h*v),
-    (y+((1+g)*b-y)*u+((1+h)*f-y)*v)/(1+g*u+h*v)
-  ];
-}
 export async function renderSocialBasins(){
   const photo=await sharp('public/pano/hd/wc_social.webp').removeAlpha().raw().toBuffer();
   await restoreWall('original',photo);
-  for(const [id,model] of Object.entries(basinModels)){
-    if(!isInsetBasin(id))continue;
-    const name=model.name.toLowerCase(),project=projection(corners[name]);
-    const img=await sharp('scripts/variants/banho-suite/lavatorio/'+name+'.png').removeAlpha().raw().toBuffer();
+  for(const id of Object.keys(basinModels)){
+    const raised=!isInsetBasin(id);
+    const inset=deckReader(raised?null:id,[[3315,1871],[3791,1971],[3640,2238],[3021,1983]]);
     const out=Buffer.alloc(width*height*4);
-    function sample(u,v,k){
-      const [x,y]=project(u,v);
-      const i=(Math.floor(y)*1448+Math.floor(x))*3+k, b=i+3*1448;
-      return lerp(lerp(img[i],img[i+3],x%1),lerp(img[b],img[b+3],x%1),y%1);
-    }
     for(let j=0;j<width;j++){
       const x=j+left+.5;
       if(x<3021 || x>3791)continue;
       const back=edge(rear,x),lip=edge(front,x),side=x>3640;
       const end=lip+(side?19-5*(x-3640)/151:14.5+5*(x-3021)/619);
-      const a=angle(x),sin=Math.sin(a),cos=Math.cos(a);
-      const r0=Math.min(-.725/sin,.862/cos),r1=Math.max(-.164/sin,.448/cos);
       for(let y=Math.floor(back);y<end;y++){
-        const distance=clamp((slope(y+.5)-slope(back))/(slope(lip)-slope(back)));
-        const r=1/lerp(1/r0,1/r1,distance);
-        const u=clamp((r*sin+.725)/.561),v=clamp((.862-r*cos)/.414);
-        // The social vanity has no soap dispenser. Continue the clear
-        // ceramic strip at constant depth from the other end of the deck.
-        const clear=smooth((.26-u)/.10)*smooth((.28-v)/.10);
+        const rgb=inset(x,y+.5);
+        const stone=inset.edge(side?1-(x-3640)/151:(x-3021)/619,(y-lip)/(end-lip));
         const p=4*((y-top)*width+j);
         const edgeShade=.98-.13*Math.exp(-Math.max(0,y-back)/10);
         for(let k=0;k<3;k++){
-          let color=sample(u,v,k);
-          if(clear)color=lerp(color,sample(.975-.5*u,v,k),clear);
-          const rim=[242,228,211][k]*(side?.63:.83)+25*Math.exp(-((y-lip)**2));
+          const color=rgb[k];
+          const rim=stone[k]*(side?.69:.845)+22*Math.exp(-((y-lip)**2))-16*Math.exp((y-end)/2);
           out[p+k]=Math.round(lerp(color*edgeShade,rim,clamp(y+1-lip)));
         }
         out[p+3]=Math.round(255*clamp(y+1-back)*clamp(end-y));
       }
     }
+    if(raised)await placeBowl('social',id,out,wcBasinRect);
     await save(id,out);
   }
 }

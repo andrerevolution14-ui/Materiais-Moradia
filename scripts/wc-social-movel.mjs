@@ -1,3 +1,4 @@
+import {facade} from './atelier-modelos.mjs';
 // Bake the vanity models in the original spherical camera.
 // Run from the project root with node scripts/wc-social-movel.mjs
 import {mkdirSync,readFileSync} from 'node:fs';
@@ -20,7 +21,7 @@ const basin=await sharp(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" wid
 // The lip of the vessel overhangs its base. Cast a tight contact shadow
 // at the foot and a larger, softer one towards the front of the shelf.
 const shadow=async radius=>sharp(basin,{raw:{width,height,channels:1}}).blur(radius).greyscale().raw().toBuffer();
-const [contact,ambient]=await Promise.all([shadow(4),shadow(33)]);
+const [contact,ambient]=await Promise.all([shadow(3),shadow(19)]);
 
 // UV coordinates of the three fronts and the end panel, measured on the
 // 1440 px catalogue photo. Read the original high resolution product as a
@@ -76,8 +77,8 @@ function shelf(c,y,p) {
   if(d<0){
     const side=gaussian((c.x-3180)/85)+gaussian((c.x-3650)/85);
     const near=clamp((y-1950)/113);
-    const dark=(.69-.19*side)*clamp(ambient[p-width*10]/128);
-    const foot=(.13+.61*near)*clamp(contact[p-width*2]/165);
+    const dark=(.27-.065*side)*clamp(ambient[p-width*10]/128);
+    const foot=(.09+.37*near)*clamp(contact[p-width*2]/165);
     const back=gaussian((y-1970-.143*(c.x-3791))/8)*smooth((c.x-3640)/78);
     const light=(.943+.034*side-.12*back)*(1-dark)*(1-foot);
     const gloss=gaussian((d+2)/1.9)*18+gaussian((c.x-.37*d-3735)/13)*11;
@@ -88,7 +89,7 @@ function shelf(c,y,p) {
   return [246,237,226].map(v=>v*shade+spec);
 }
 const multiply=(color,light,highlight=0)=>[color[0]*light+highlight,color[1]*light+highlight*.96,color[2]*light+highlight*.89];
-const almond=[164,175,161], ivory=[249,239,225];
+const almond=[164,175,161], ivory=[242,242,242];
 function finish(c,v,model) {
   const {u,side}=c;
   // Diffuse falloff from the mirror light, occlusion at walls and edges.
@@ -98,6 +99,7 @@ function finish(c,v,model) {
   const edge=gaussian((arris-.002)/.00255);
   const rim=gaussian((1-v)/.005);
   const roll=gaussian((u-.18)/.105)+.50*gaussian((u-.91)/.065);
+  if(model==='ripado'||model==='nicho')return multiply(facade(model,u,v,side),shade*(1-.18*Math.exp(-v/.016)-.17*rim),edge*14);
   if(side){
     const occlusion=1-.37*Math.exp(-v/.016);
     const panel=model==='play'?wood(true,u,v,0):model==='key'?ivory:almond;
@@ -156,9 +158,9 @@ async function preview(id,model) {
     if(u<0||u>1||y<back||v>=1)continue;
     let rgb;
     if(y<lip){
-      rgb=model==='avoreli' ? multiply(wood(false,1-(lip-y)/116,x/size,0),1.08) : [249,246,240];
+      rgb=model==='avoreli' ? multiply(wood(false,1-(lip-y)/116,x/size,0),1.08) : [244,245,246];
     }else if(v<0){
-      rgb=multiply(model==='avoreli' ? [172,134,96] : [230,226,217],side ? .79 : 1);
+      rgb=multiply(model==='avoreli' ? [172,134,96] : [223,224,225],side ? .79 : 1);
     }else{
       rgb=finish({u,side},v,model);
     }

@@ -69,7 +69,10 @@ function entryCoord({name,top,jamb},x,y) {
   // Keep each background out of the transparent margins. Sampling just
   // inside the jamb preserves the shadow in the reveal, even on white.
   const white=name==='holanda';
-  if(x<76) return [Math.max(x,45),Math.max(165,Math.min(1176,y))];
+  if(x<76){
+    const outside=43+2*clamp((y-980)/199);
+    return [48+25*clamp((x-outside)/(74-outside)),Math.max(167,Math.min(1175,y))];
+  }
   if(x>=346 && y>=184) {
     // Use a single continuous coordinate field across the upper mitre.
     // Clamp the outermost samples instead of stretching the strike plate.
@@ -111,7 +114,14 @@ async function entrance(photo,rgb) {
     const rail=y-(815+.31*(x-220));
     const pad=Math.min(rose-1,Math.max((Math.abs(rail)-10)/5,(214-x)/4,(x-280)/5));
     const reveal=smooth(-pad*3);
-    const contact=1-.20*Math.exp(-((x-289)**2/175+(y-838)**2/165));
+    const handleShadow=.18*Math.exp(-((x-289)**2/175+(y-838)**2/165));
+    const jambShadow=.17*Math.exp(-(((x-80)/8)**2))*smooth((y-178)/22);
+    const edge=322.6-.002*y;
+    const revealShade=x>=edge?1-.19*Math.exp(-(x-edge)/10):1;
+    const cornerLight=.055*Math.exp(-(((x-edge+1.6)/1.14)**2));
+    const jambEdge=x-(43+2*clamp((y-980)/199));
+    const bevel=x<52 ? 1-.26*Math.exp(-Math.max(0,jambEdge)*1.3)+.07*Math.exp(-((jambEdge-2)**2)) : 1;
+    const contact=(1-handleShadow-jambShadow+cornerLight)*revealShade*bevel;
     for(let k=0;k<3;k++){
       const face=sample(rgb,sx,sy,k);
       const tone=photo.name==='berna' ? [.94,.98,1.065][k] : 1;

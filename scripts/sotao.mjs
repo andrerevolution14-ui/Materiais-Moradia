@@ -1,4 +1,5 @@
 // Run from the repository root with node scripts/sotao.mjs [bilhar|chegada] [part ...]
+import {flight,stepLight,refineRail} from './sotao-degraus.mjs';
 import {wood} from './wood.mjs';
 import {vinylFloors} from '../lib/atelier.js';
 import sharp from 'sharp';
@@ -77,7 +78,12 @@ async function render(scene,parts) {
     let bar=railZone[p]/255*clip((49-l)/29);
     // Horizontal dark features of the original door and baseboard should
     // change with the finish. Only continuous vertical bars cross these strips.
-    if(!b && bar && (part==='skirting'||part==='interior-door')){
+    if(!b && bar && part==='interior-door'){
+      // Identify the black balusters, not the shaded inside of the frame.
+      const channel=original[3*p];
+      bar*=clip((66-channel)/29)*clip(((p/W/S)-368)/4);
+    }
+    if(!b && bar && part==='skirting'){
       const above=original[(p-W*21)*3+1],below=original[(p+W*21)*3+1];
       bar*=clip((55-Math.max(above,below))/30);
     }
@@ -108,6 +114,7 @@ async function render(scene,parts) {
     await exportLayer(part,product,buf);
   }
   const lower=b?null:await sharp('public/pano/masks/sotao_chegada/floor-dry@3.png').resize(W,H,{fit:'fill'}).extractChannel(0).raw().toBuffer();
+  if(lower)refineRail(lower,W,H);
   if(need('floor-dry')) {
     const coverage=await matte(mask.floor);
     if(lower)for(let p=0;p<coverage.length;p++)coverage[p]=Math.max(coverage[p],lower[p]);
@@ -116,29 +123,25 @@ async function render(scene,parts) {
       if(process.env.VINYL_ONLY && !vinylFloors.includes(id))continue;
       const sample=await wood(id);
       if(b&&!vinylFloors.includes(id))await sharp('public/textures/'+id+'.jpg').resize(360,270).webp({quality:90}).toFile('public/catalog/previews/sotao-'+id+'.webp');
-      const tint=[[171,123,82],[218,183,149],[76,52,43]][index] ??
-        [...await sharp('public/textures/'+id+'.jpg').resize(1,1).raw().toBuffer()];
       await layer('floor-dry',id,coverage,(x,y,p,line)=>{
         const stairs=lower?.[p]>0;
         if(!stairs && y<line-.25)return;
         if(b&&x>713&&x<925&&y<488)return;
         const elevation=Math.max(.035,(y-410)/R),theta=(x-820)/R;
-        const eye=b||stairs?1.52:.58;
-        const dist=eye/Math.tan(elevation);
-        const u=Math.sin(theta)*dist,v=Math.cos(theta)*dist;
+        const scale=1/Math.tan(elevation);
+        const rx=Math.sin(theta)*scale,rz=Math.cos(theta)*scale;
+        const [u,v,eye]=stairs ? flight(rx,rz) : b?[1.52*rx,1.52*rz,1.52]:[.58*rx,.58*rz,.58];
         // A rectangular rug lives in the same horizontal plane as the boards.
         // Clipping it in UV space keeps the near edge straight even at the nadir.
         const rug=b?Math.max(Math.abs(u-.04)-1.655,.194-v,v-1.25):Infinity;
         if(rug<=0)return;
         const level=clip(Math.round(Math.log2(eye*.65/(Math.sin(elevation)**2))),0,4);
         const wall=clip((y-line)/2),contact=(1-.17*(1-wall))*(1-.23*Math.exp(-rug*86));
-        if(stairs && y<798 && x>434&&x<1120) {
-          // Keep the original tread noses, risers, grain and pool of stair light.
-          return tint.map((c,k)=>{
-            const value=original[p*3+k],mid=[175,122,79][k];
-            const m=c/mid,grain=sample(u,v,level,k)-c;
-            return (value<mid?value*m:c+(value-mid)*(255-c)/(255-mid))+grain*.19;
-          });
+        if(stairs){
+          const src=3*p,L=.24*original[src]+.66*original[src+1]+.10*original[src+2];
+          const energy=stepLight(L,light[p]);
+          const window=Math.max(0,L-191)*.74;
+          return [1.035,.976,.91].map((c,k)=>sample(u,v,level,k)*c*energy+window);
         }
         let gain=clip(light[p]/126,.28,1.35);
         if(b&&x>515&&x<1140&&y<600)gain=mix(gain,1,clip((y-506)/26));
@@ -161,8 +164,12 @@ async function render(scene,parts) {
         const height=mask.trim(x,y)*[1.52,1.22,1][index],dy=line-y;
         if(line<=0||dy<(!b&&(x<309||x>1350)?-1.8:-.25)||dy>height)return;
         const t=dy/height;
-        const gain=(.89+.10*Math.cos(x/R))*(t>.89?1.18:t<.13?.72:.90+.14*t);
-        return [0,1,2].map(k=>gain*(index===0?[255,243,226][k]:index===1?sample(x/114,dy/95,2,k):[37,33,30][k]));
+        const lum=clip(original[3*p+1]/171,.35,1.3);
+        const cove=Math.exp(-Math.max(0,dy)/1.25);
+        const bead=Math.exp(-(((t-.89)/.065)**2));
+        const gain=(.79+.085*Math.cos(x/R)+.15*lum)*
+          (.89+.09*t-.48*cove+.19*bead-.24*clip((t-.95)/.05));
+        return [0,1,2].map(k=>gain*(index===0?[248,248,248][k]:index===1?sample(x/114,dy/95,2,k):[37,33,30][k]));
       });
     }
   }
@@ -183,12 +190,27 @@ async function render(scene,parts) {
         const right=x>820;
         const [l,t,r,h,bot,end]=frames[Number(right)];
         const u=(x-l)/(r-l),v=(y-mix(t,h,u))/(mix(bot,end,u)-mix(t,h,u));
-        const framing=Math.min(u,1-u,v*2.35);
-        const falloff=clip((framing-.067)/.17);
-        const bevel=framing<.012?.81:framing<.042?1.06:framing<.058?.53:framing<.072?.33:.92+.08*falloff;
-        const lighting=(b?.98:.81)*bevel*(1-.18*(1-v)**6-.1*v+.04*Math.sin(u*3.14));
+        // Use the shadow of the photographed rebate. Its wider side faces
+        // the billiards table; the two leaves are seen at opposite angles.
+        const s=right?1-u:u;
+        const near=b?.056:.071,far=b?.902:.936;
+        const dx=Math.min((s-near)*(r-l),(far-s)*(r-l),(v-.033)*(bot-t));
+        const frame=dx<0;
+        const ref=original[p*3]*.27+original[p*3+1]*.64+original[p*3+2]*.09;
+        const latch=Math.hypot((x-frames[Number(right)][6])/(b?6:4),(y-frames[Number(right)][7])/3);
+        const lum=clip(ref/(b?143:104),.23,1.32);
+        const exposure=(b?.95:.82)*(.965+.07*Math.cos(4*s)-.12*v**5);
+        const ambient=mix(1,lum,(latch<1&&dx>1.5&&lum<.59)?.04:frame?.57:.36);
+        const seam=1-.43*Math.exp(-((dx/.37)**2))+.12*Math.exp(-(((dx+.62)/.29)**2));
+        const bevel=1-.28*Math.exp(-Math.max(0,dx)/1.6)*(dx>=0)-.26*Math.exp(-Math.max(0,v)*55);
+        const gain=ambient*seam*bevel*exposure;
+        if(id==='porta-holanda-branca')return [247,247,247].map(c=>c*gain);
         const normal=clip((u-.065)/.87);
-        return [1.035,.967,.897].map((c,k)=>lighting*c*sample(normal*spec.w,v*spec.h,0,k));
+        return [0,1,2].map(k=>{
+          const grain=sample(normal*spec.w,v*spec.h,0,k);
+          const base=id==='porta-viena-cinza'?[174,170,164]:[202,157,110];
+          return gain*(.74*grain+.26*base[k]);
+        });
       });
     }
   }

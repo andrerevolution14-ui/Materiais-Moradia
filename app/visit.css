@@ -19,6 +19,20 @@
 .experience .drawer .option{position:relative}
 .experience .drawer .option.original-option{grid-column:1/-1;flex-direction:row;align-items:center;gap:6px;padding-right:26px}
 .drawer .original-option .original-sample{flex:none;width:84px}
+.wardrobe-installation{display:grid;grid-template-columns:1fr 1fr;grid-column:1/-1;background:var(--soft);border-radius:8px;gap:3px;padding:3px;margin-bottom:3px}
+.wardrobe-installation button{border:0;border-radius:6px;min-height:42px;padding:6px;color:var(--ink);font:500 13px var(--sans);background:transparent}
+.wardrobe-installation button[aria-pressed=true]{background:#26332f;color:#fff}
+.wardrobe-installation button:focus-visible{outline:2px solid currentColor;outline-offset:-4px}
+.wardrobe-options .original-sample{object-fit:cover}
+.experience .drawer .options.door-options{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;padding:4px 16px 16px}
+.experience .drawer .door-options .option img{aspect-ratio:2.1;object-fit:cover;object-position:90% center;padding:0}
+.experience .drawer .door-options .option:not(.original-option) span{font-size:12px;padding:6px;line-height:1.2}
+.experience .drawer .door-options .finish-note{grid-column:1/-1;color:#57564f;font-size:12px;line-height:1.45}
+@media(max-width:760px){
+  .experience .drawer .door-options .option img{height:38px}
+  .experience .drawer .options.door-options{padding:0 12px 10px;gap:5px}
+  .experience .drawer .door-options .option:not(.original-option) span{font-size:11px;padding:5px}
+}
 .experience .drawer .original-option span{padding:5px 6px}
 .experience .drawer .original-option small{display:block;letter-spacing:.1em;text-transform:uppercase;font-size:10px;color:#62584a;margin:0 0 2px}
 .original-tag{position:absolute;top:4px;left:4px;background:#282720e8;color:#fff;font-size:10px;line-height:18px;padding:0 5px;border-radius:2px;font-style:normal}
@@ -98,7 +112,7 @@
   .experience .drawer .drawer-head small{display:none}
 }
 @media(max-width:490px){
-  .experience[data-scene="banho_suite"] .where b{max-width:calc(100vw - 166px);line-height:1.04}
+  .experience[data-full-bath] .where b{max-width:calc(100vw - 166px);line-height:1.04}
   .experience .request-trigger{font-size:11px;padding-inline:10px;gap:5px}
   .experience:has(.request-trigger) .pano-controls button:first-child{padding-inline:5px;font-size:11px}
 }
@@ -172,3 +186,33 @@
   .visit-summary .room-caption,.visit-summary .drawer-head{break-after:avoid}
   .visit-summary .choice-info b{font-size:13px}
 }
+
+/* Continuous editing and room-to-room comparison */
+.experience[data-panel="materiais"] .matpoint i{animation:none}
+.experience[data-panel="materiais"] .matpoint.on i{outline:2px solid #27352f;outline-offset:3px}
+.match-rooms,.save-batch,.model-nav button{min-height:44px;background:#eef0eb;color:#21332a;font-weight:550;font-size:13px;padding:10px 12px}
+.match-rooms{grid-column:1/-1;text-align:left;border-left:3px solid #25372f}
+.match-rooms small{display:block;color:#546056;font-weight:400;margin-top:4px;line-height:1.45}
+.save-batch{flex:none;border-top:1px solid var(--line)}
+.next-section.btn{max-width:65%;white-space:normal;line-height:1.35;letter-spacing:0;padding:8px 12px;text-transform:none;text-align:left}
+.summary-actions{flex-wrap:wrap}
+.summary-actions>span{flex:1;min-width:145px}
+.model-nav{display:flex;align-items:center;justify-content:space-between;padding:0 24px 12px;gap:8px}
+.model-nav select{font:inherit;min-width:0;max-width:65%;padding:10px;border:1px solid var(--line);min-height:44px;background:#fff;color:var(--ink)}
+.model-sheet .model{flex:1 0 42dvh;min-height:220px}
+.model-sheet p.muted{font-size:13px;line-height:1.5;margin:0 0 10px}
+.model-choices{padding:0 24px 18px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(198px,100%),1fr));gap:7px}
+.model-choices button{padding:10px;text-align:left;display:grid;gap:4px;background:var(--soft);font-size:13px;line-height:1.35}
+.model-choices small{color:#55574f}
+@media(max-width:760px){
+  .experience .model-sheet{max-height:88dvh}
+  .model-nav{padding-inline:14px;font-size:13px}
+  .model-sheet .model{margin-inline:14px}
+  .model-nav select{max-width:55%}
+  .model-choices{padding-inline:14px}
+  .summary-actions .next-section.btn{max-width:none;justify-content:center}
+}
+
+.advance-view{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:46px;padding:10px 18px;font-size:13px;font-weight:550;line-height:1.3;text-align:left;background:#23352f;color:white;flex:none}
+.advance-view span{font-size:20px;line-height:1}
+.advance-view:hover{background:#324a40}

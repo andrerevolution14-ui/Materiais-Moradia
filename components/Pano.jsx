@@ -21,7 +21,10 @@ void main(){vec3 r=vec3(s.x*tx,s.y*ty+shift,1.);float cp=cos(pitch),sp=sin(pitch
 float l=cp*r.y+sp*r.z,h=-sp*r.y+cp*r.z,c=cy*r.x+sy*h,f=-sy*r.x+cy*h;float n=length(vec3(c,l,f));
 vec2 uv=vec2(fract(.5+atan(c,f)/6.2831853),.5-asin(clamp(l/n,-1.,1.))/3.1415927);
 vec3 a=cr(uv);vec2 d=1./ts;vec3 b=(samplePano(uv+vec2(d.x,0.))+samplePano(uv-vec2(d.x,0.))+samplePano(uv+vec2(0.,d.y))+samplePano(uv-vec2(0.,d.y)))*.25;
-gl_FragColor=vec4(clamp((a+clamp((a-b)*.12,vec3(-.018),vec3(.018)))*balance,0.,1.),1.);}`;
+vec3 rgb=clamp((a+clamp((a-b)*.12,vec3(-.018),vec3(.018)))*balance,0.,1.);
+float lo=min(min(rgb.r,rgb.g),rgb.b),hi=max(max(rgb.r,rgb.g),rgb.b);
+float white=smoothstep(.43,.82,lo)*(1.-smoothstep(.10,.285,hi-lo));
+gl_FragColor=vec4(mix(rgb,vec3(dot(rgb,vec3(.25,.65,.1))),white),1.);}`;
 /* Zoom máximo (campo de visão mínimo, em graus): 80 com os panoramas pequenos (1774×887), que abaixo disso ficam desfocados;
    quem usa as versões HD passa minFov mais baixo. */
 const MIN_FOV = 80;
@@ -120,7 +123,7 @@ export default function Pano({source, version = 0, view: initial, target, locked
     const k = Math.min(1, W / H / 1.4473684);
     const fov = view.current.fov, tx = Math.tan(fov * Math.PI / 360) * k, ty = tx * H / W;
     // Ao editar o chão com o painel inferior, manter a zona entre as peças à vista.
-    const minPitch = target.scene === 'wc_social' && target.part === 'floor-wet' && inset.bottom ? -1.5 : -1.3;
+    const minPitch = target.part === 'floor-wet' && inset.bottom ? -1.5 : -1.3;
     const pitchOffset = Math.atan((bi - ti) / H * ty);
     const to = target.fit ? target.fit(W,H,ri) : {yaw: target.yaw + Math.atan(ri / W * tx), pitch: clamp(target.pitch - pitchOffset, minPitch, 1.3), fov};
     // On wide screens allow the user to zoom back out to the fitted view.

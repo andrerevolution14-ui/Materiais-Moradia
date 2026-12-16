@@ -3,9 +3,7 @@
 // are measured in the HD sphere, not in a screenshot of the perspective view.
 import {mkdirSync} from 'node:fs';
 import sharp from 'sharp';
-import {wardrobeModels,wardrobeRect,wardrobePatch,wardrobePreview,flushWardrobe,exposedFloorPatch,exposedFloorRect} from '../lib/suiteWardrobe.js';
-import {surfaceProducts} from '../lib/atelier.js';
-import {lin,srgb,loadTex,sampleGround} from './texture-sampling.mjs';
+import {wardrobeModels,wardrobeRect,wardrobePatch,wardrobePreview,flushWardrobe,originalWardrobe} from '../lib/suiteWardrobe.js';
 import {shadePlaster} from '../lib/plaster.js';
 
 const root='public/pano/ia/suite/roupeiros';
@@ -24,7 +22,6 @@ function sample({w,h,data},x,y){
   return [channel(0),channel(1),channel(2)];
 }
 const shade=(color,f)=>color.map(value=>value*f);
-const blend=(a,b,t)=>[mix(a[0],b[0],t),mix(a[1],b[1],t),mix(a[2],b[2],t)];
 function line(points,x){
   for(let i=1;i<points.length;i++){
     const [x0,y0]=points[i-1],[x1,y1]=points[i];
@@ -58,7 +55,7 @@ async function floorMask(n){
   for(let i=0;i<info.width;i++){
     const x=(i+.5)*scale,u=x-left;
     if(x<1460||u>680)continue;
-    // The base panorama (no selection) still has the original short return.
+    // The fitted opening covers this edge on every finish.
     const floor=u<95?line(threshold,x):top+line(originalPlinth,u);
     const carpet=u<188||u>480?Infinity:top+line(rug,u)+1;
     const edge=u>=474?top+line(duvet,u):carpet;
@@ -96,6 +93,10 @@ function column(x){
 // separately. Sample slightly inside the silhouette to keep the generated
 // ceiling, floor, bedding and walls out of the panorama, even at full zoom.
 const plates={
+  original:{
+    ceiling:[[95,157],[160,122],[210,98],[262,74],[410,162],[508,228],[585,281],[677,342]],
+    bottom:originalPlinth,
+  },
   classic:{
     ceiling:[[78,187],[175,146],[275,105],[319,87],[425,140],[525,196],[625,260],[725,332],[847,428]],
     bottom:[[78,1457],[175,1496],[275,1533],[319,1549],[425,1490],[525,1427],[625,1356],[725,1277],[847,1168]],
@@ -110,31 +111,162 @@ const plates={
   },
 };
 
-function plateColumn({ceiling,bottom},col){
+const variants='scripts/variants/suite-roupeiros/';
+const lacquer=await readRGB(variants+'raso.png');
+const whiteSide=await readRGB(variants+'classic.webp');
+
+// Preserve the photographed end panel and toe kick in the freestanding
+// version. The lacquered front reuses the Classic's plain ivory end.
+function plateColumn(kind,col){
+  if(kind==='raso' && !col.side){
+    const t=Math.sin((col.x-corner)/focal)*slope(943)/(slope(col.base)*Math.sin((end-corner)/focal));
+    const sx=lacquerX(clamp(t));
+    return {...col,x0:sx,x1:sx,y0:line(upperEdge,sx)+3,y1:line(lowerEdge,sx)-4};
+  }
+  const {ceiling,bottom}=plates[kind==='raso'?'classic':kind];
   const t=col.side?(col.x-jamb)/(corner-jamb):(col.x-corner)/(end-corner);
   const position=points=>col.side?mix(points[0][0],points[3][0],t):mix(points[3][0],points.at(-1)[0],t);
   const x0=position(ceiling),x1=position(bottom);
   return {...col,x0,x1,y0:line(ceiling,x0)+1,y1:line(bottom,x1)-2};
 }
 
-function surface(plate,col,y){
+function looseSurface(plate,col,y){
   const t=(y-col.roof)/(col.base-col.roof);
   const sx=mix(col.x0,col.x1,t),sy=mix(col.y0,col.y1,t);
-  return sample(plate,sx,sy);
+  if(plate!==lacquer)return sample(plate,sx,sy);
+  if(col.side)return sample(whiteSide,sx,sy);
+  const height=(slope(y)-slope(col.roof))/(slope(col.base)-slope(col.roof));
+  const color=sample(plate,sx,mix(col.y0,col.y1,height));
+  shadePlaster(color,[205]);
+  return shade(color,1-.28*gauss((col.x-corner)/1.6)-.38*gauss((col.base-y)/5));
+}
+
+const seams=[100.5,386,569,711,827];
+const upperEdge=[[100,199],[200,239],[370,310],[500,365],[630,421],[825,505]];
+const lowerEdge=[[100,1449],[300,1375],[415,1332],[500,1300],[630,1248],[825,1170]];
+function lacquerX(t){
+  const panel=Math.min(3,Math.floor(t*4));
+  return mix(seams[panel],seams[panel+1],4*t-panel);
+}
+
+// A single opening for the original oak, the three catalogue finishes
+// and the four flush leaves. The side and front return meet at x=262.
+// Project the reveals in wall space so the head stays straight at any yaw.
+const opening={start:294,stop:673,head:.022};
+const faceDepth=(x)=>rail(x,corner,72,end,343);
+const across=x=>Math.sin((x-corner)/focal)*slope(343)/(faceDepth(x)*Math.sin((end-corner)/focal));
+const start=across(opening.start),stop=across(opening.stop);
+function frontColumn(x){
+  const u=clamp((across(Math.max(corner,x))-start)/(stop-start));
+  // Map the whole face (including its handles) into the smaller opening.
+  const a=(end-corner)/focal;
+  const t=Math.atan2(u*Math.sin(a), (1-u)*slope(343)/slope(72)+u*Math.cos(a))/a;
+  return {u,t};
+}
+function fittedColumn(x,kind){
+  const col=column(x);
+  const ceiling=slope(col.roof),height=ceiling-slope(col.base);
+  const {u,t}=frontColumn(x);
+  const common={...col,ceiling,height,u};
+  if(col.side)return common;
+  if(kind==='raso'){
+    const sx=lacquerX(u);
+    return {...common,sx,y0:line(upperEdge,sx)+4,y1:line(lowerEdge,sx)-4};
+  }
+  const {ceiling:top,bottom}=plates[kind];
+  const sx=mix(top[3][0]+3,top.at(-1)[0]-2,t);
+  return {...common,sx,y0:line(top,sx)+2,y1:line(bottom,sx)-3};
+}
+// The generated plaster reference keeps the room's existing footprint.
+// Map the two faces on separate rays. The wall is independent of the leaf
+// material, even at the skirting and above the doorway.
+const wall=await readRGB(variants+'pladur.png');
+if(wall.w!==948 || wall.h!==1659)throw Error('Unexpected plaster reference size');
+const sideRoof=[[76,179],[133,159],[210,132],[288,104],[328,89]];
+const sideFloor=[[72,1457],[152,1487],[226,1515],[290,1537],[331,1549]];
+const frontRoof=[[328,89],[372,110],[440,144],[528,192],[640,259],[700,300],[780,360],[830,413],[847,429]];
+const frontFloor=[[331,1549],[374,1525],[440,1491],[528,1440],[640,1365],[700,1314],[780,1247],[838,1191],[847,1177]];
+const lintel=[[369,136],[440,175],[528,225],[640,295],[700,337],[780,395],[830,434],[836,439]];
+function plasterSample(col,y){
+  const {x,roof,base,side}=col;
+  const h=(y-roof)/(base-roof);
+  if(side){
+    const t=(x-jamb)/(corner-jamb);
+    const sx=mix(78,mix(328,331,h),t);
+    const sy=mix(line(sideRoof,sx),line(sideFloor,sx)-1,h);
+    return sample(wall,sx,sy);
+  }
+  if(x<opening.start){
+    const t=(x-corner)/(opening.start-corner);
+    const sx=mix(mix(328,331,h),mix(367,370,h),t);
+    return sample(wall,sx,mix(line(frontRoof,sx),line(frontFloor,sx)-1,h));
+  }
+  if(x>=opening.stop){
+    const sx=mix(840,847,(x-opening.stop)/(end-opening.stop));
+    return sample(wall,sx,mix(line(frontRoof,sx),line(frontFloor,sx)-2,h));
+  }
+  const sx=mix(369,836,(x-opening.start)/(opening.stop-opening.start));
+  const top=680-focal*Math.atan(col.ceiling-opening.head*col.height);
+  const sy=mix(line(frontRoof,sx),line(lintel,sx)-3,(y-roof)/(top-roof));
+  return sample(wall,sx,sy);
+}
+
+// Feather the plaster into the ceiling and the adjacent walls without
+// crossing the bedroom downlight, opening or the selectable door trim.
+function wallJunction(x,y,col){
+  const {roof,side}=col;
+  const beside=x<jamb;
+  if(beside && y>=257+.2*x)return null;
+  const sx=side?mix(78,328,(x-jamb)/(corner-jamb)):mix(328,847,(x-corner)/(end-corner));
+  const sourceTop=side?line(sideRoof,sx):line(frontRoof,sx);
+  const sy=sourceTop+(y-(x>end?343:roof))*1.24;
+  let a=smooth((y-roof+81)/57)*smooth(x/49)*smooth((700-x)/20);
+  if(x>end)a*=smooth((395-y)/50);
+  if(beside)a*=smooth((257+.2*x-y)/13);
+  if(!a)return null;
+  const rgb=sample(wall,sx,sy);
+  return {rgb,alpha:a};
+}
+
+function fittedSurface(plate,kind,col,y){
+  const {x,sx,y0,y1,roof,base,ceiling,height}=col;
+  const v=(ceiling-slope(y))/height;
+  if(x<opening.start || x>=opening.stop || v<opening.head)return plasterSample(col,y);
+  const dy=680-focal*Math.atan(ceiling-opening.head*height);
+  const t=kind==='raso'?(v-opening.head)/(1-opening.head):(y-dy)/(base-dy);
+  const rgb=sample(plate,sx,mix(y0,y1,t));
+  if(kind==='raso')shadePlaster(rgb,[205]);
+  // The door plane sits just inside the white plaster, leaving a narrow,
+  // shaded reveal. Scale the gap with perspective along the run.
+  const gap=Math.min(col.u*1.2,(1-col.u)*1.2,v-opening.head);
+  const ao=1-.48*gauss(gap/.0022)-.17*gauss(gap/.012)-.08*gauss((v-opening.head)/.048)
+    -.20*gauss((base-y)/2);
+  return shade(rgb,ao);
 }
 
 // Supersample in angular space to avoid stair-stepping on thin rails.
 // Out-of-silhouette pixels are transparent, except for soft contact shadows.
-async function cabinet(product){
-  const kind=product.replace('v5-','').replace('wardrobe-',''),buf=Buffer.alloc(W*H*4);
+async function cabinet(product,kind,plate,fitted){
+  const buf=Buffer.alloc(W*H*4);
+  if(!fitted && product===originalWardrobe)return preview(product,buf,false);
   const samples=2;
-  const plate=await readRGB('scripts/variants/suite-roupeiros/'+kind+'.webp');
-  if(plate.w!==948 || plate.h!==1659)throw new Error('Unexpected wardrobe plate size: '+kind);
   for(let i=0;i<W;i++){
-    const rays=Array.from({length:samples},(_,s)=>plateColumn(plates[kind],column(i+(s+.5)/samples)));
-    const {edge,base,roof}=column(i+.5);
-    for(let j=Math.max(0,Math.floor(roof-51));j<Math.min(H,base+43,edge);j++){
+    const rays=Array.from({length:samples},(_,s)=>{
+      const x=i+(s+.5)/samples;
+      return fitted?fittedColumn(x,kind):plateColumn(kind,column(x));
+    });
+    const center=column(i+.5),{edge,base,roof}=center;
+    for(let j=Math.max(0,Math.floor(roof-81));j<Math.min(H,base+43,edge);j++){
       const x=i+.5,y=j+.5;
+      if(fitted && (i<jamb || y<roof || (x>end && y<395))){
+        const junction=wallJunction(x,y,center);
+        if(junction){
+          const p=4*(j*W+i);
+          buf[p]=junction.rgb[0];buf[p+1]=junction.rgb[1];buf[p+2]=junction.rgb[2];
+          buf[p+3]=Math.round(255*junction.alpha);
+        }
+        continue;
+      }
       const dx=Math.max(0,jamb-x,x-end),dy=Math.max(0,roof-y,y-base);
       const distance=Math.hypot(dx,dy);
       const ao=(y>base?.44:.265)*gauss(distance/4)+(y>base?.17:.09)*gauss(distance/21);
@@ -144,8 +276,8 @@ async function cabinet(product){
       let n=0,r=0,g=0,b=0;
       if(distance<1)for(const col of rays)if(col.x>=jamb && col.x<=end)for(let k=0;k<samples;k++){
         const sy=j+(k+.5)/samples;
-        if(sy<col.roof||sy>col.base)continue;
-        const rgb=surface(plate,col,sy);
+        if((!fitted && sy<col.roof)||sy>col.base)continue;
+        const rgb=fitted?fittedSurface(plate,kind,col,sy):looseSurface(plate,col,sy);
         r+=rgb[0];g+=rgb[1];b+=rgb[2];n++;
       }
       const total=n+(samples*samples-n)*ao;
@@ -157,143 +289,15 @@ async function cabinet(product){
     }
   }
   const image=sharp(buf,{raw:{width:W,height:H,channels:4}});
-  await image.clone().webp({quality:97,alphaQuality:100,smartSubsample:true,effort:5}).toFile('public'+wardrobePatch({product}));
-  await preview(product,buf);
+  await image.clone().webp({quality:97,alphaQuality:100,smartSubsample:true,effort:5}).toFile('public'+wardrobePatch({product,fitted}));
+  await preview(product,buf,fitted);
 }
 
-// The flush doors sit on one plane behind the original cabinet, starting
-// at the plaster strip beside the jamb. Map four equal widths in world
-// space, using the measured edges of the lacquered doors in the reference.
-const near=82, far=566;
-const seams=[100.5,386,569,711,827];
-const upperEdge=[[100,199],[200,239],[370,310],[500,365],[630,421],[825,505]];
-const lowerEdge=[[100,1449],[300,1375],[415,1332],[500,1300],[630,1248],[825,1170]];
-function flushColumn(x){
-  const u=Math.min(x,far);
-  const ceiling=rail(u,near,155,far,341),ground=rail(u,near,1162,far,933);
-  const t=clamp(Math.sin((u-near)/focal)*slope(933)/(ground*Math.sin((far-near)/focal)));
-  const panel=Math.min(3,Math.floor(t*4));
-  const sx=x<near?x*100/near:x>far?827+(x-far)*.82:mix(seams[panel],seams[panel+1],4*t-panel);
-  const roof=x>far?341+.017*(x-far):680-focal*Math.atan(ceiling);
-  const base=x>far?933+.078*(x-far):680-focal*Math.atan(ground);
-  const old=column(x),lip=line(originalPlinth,x);
-  return {x,sx,roof,base,old,lip,y0:line(upperEdge,sx),y1:line(lowerEdge,sx)};
-}
-
-// Extend the original warm oak into the recovered floor space. The
-// generated floor stops at the bedding, so sample inside its clean area.
-function oak(plate,col,y){
-  const {x,base}=col;
-  const u=clamp((x-near)/(far-near));
-  const sx=105+(Math.min(x,far)-near)*1.01+.5*Math.max(0,x-far),sy=line(lowerEdge,sx)+5+(y-base)*.96;
-  const roomLight=1-.18*u-.07*smooth((x-470)/95);
-  const color=sample(plate,sx,sy);
-  return color.map((v,k)=>v*roomLight*[.99,.96,.91][k]);
-}
-const contact=(col,y)=>(1-.47*gauss((y-col.base)/1.9)-.18*gauss((y-col.base)/14))
-  *(1-.17*gauss((col.old.edge-y)/14));
-function floorAlpha(col,y,overlay=false){
-  const {x,base,lip,old}=col;
-  // The replacement floor must stay opaque throughout the base patch's
-  // feather. Fading the two together leaves a stripe of the original oak.
-  const threshold=smooth((x-70)/20+(overlay?.6:0)-Math.max(0,y-base-4)/28);
-  return clamp(y-base+.5)*clamp(old.edge-y+.5)*threshold
-    *smooth(((overlay?690:686)-x)/(overlay?4:7))*smooth((lip+(overlay?71:40)-y)/29);
-}
-const put=(buf,p,rgb,opacity)=>{
-  for(let k=0;k<3;k++)buf[p+k]=Math.round(255*clamp(rgb[k]/255));
-  buf[p+3]=Math.round(255*clamp(opacity));
-};
-async function flushCabinet(){
-  const photo=await readRGB('scripts/variants/suite-roupeiros/raso.png');
-  if(photo.w!==948||photo.h!==1659)throw Error('Unexpected image size for flush wardrobe');
-  const buf=Buffer.alloc(W*H*4),lightMask=Buffer.alloc(W*H*4);
-  const cols=Array.from({length:W},(_,i)=>flushColumn(i+.5));
-  for(const col of cols){
-    const {x,sx,roof,base,old,lip,y0,y1}=col;
-    if(x<=jamb || x>718)continue;
-    for(let j=Math.max(0,Math.floor(old.roof-85));j<Math.min(H,old.edge,lip+52);j++){
-      const y=j+.5,p=4*(W*j+Math.floor(x));
-      if(y>=base){
-        const opacity=floorAlpha(col,y);
-        if(opacity)put(buf,p,shade(oak(photo,col,y),contact(col,y)),opacity/clamp(y-base+.5));
-        continue;
-      }
-      const alpha=smooth((x-jamb)/16)*smooth((718-x)/32)*smooth((y-old.roof+85)/58)
-        *(1-smooth((x-680)/16)*(1-smooth((y-292)/40)));
-      if(!alpha)continue;
-      lightMask[p]=255;
-      let color;
-      if(y<roof-1.6){
-        // Continue the ceiling light behind the old projecting corner.
-        // Keep the original downlight and the wall beyond it untouched.
-        const ceiling=sample(photo,sx,Math.max(1,y0-(roof-y)*1.12-4));
-        color=shade(ceiling,.94-.035*gauss((roof-y)/19));
-      }else if(x<near || x>far){
-        const u=x<near?Math.min(sx,98):mix(Math.max(830,sx),834,smooth((y-706)/164));
-        const v=mix(511,1166,clamp((y-roof)/(base-roof)));
-        const plaster=sample(photo,u,x<near?y*photo.h/H:v);
-        const shadow=1-.12*gauss((x-far)/17)-.1*gauss((roof-y)/26);
-        color=shade(plaster,shadow);
-        if(x>far&&y>base-22){
-          const skirting=base-y;
-          color=shade(plaster,(1-.2*gauss(skirting/3)+.19*gauss((skirting-17)/1.2))*shadow);
-        }
-      }else{
-        lightMask[p]=205;
-        const v=clamp((slope(y)-slope(roof))/(slope(base)-slope(roof)));
-        const sy=mix(y0+3,y1-3,v);
-        color=sample(photo,sx,sy);
-        // Narrow recessed shadow gaps at the upper and lower reveals.
-        const reveal=Math.min(y-roof,base-y);
-        color=shade(color,1-.58*gauss(reveal/1.1)-.13*gauss(reveal/5));
-      }
-      put(buf,p,color,alpha);
-    }
-  }
-  // The viewer white-balances the room before compositing the wardrobe.
-  // Apply the same finish to the newly exposed plaster, never to the floor.
-  shadePlaster(buf,lightMask);
-  await sharp(buf,{raw:{width:W,height:H,channels:4}}).webp({quality:97,alphaQuality:100,smartSubsample:true})
-    .toFile('public'+wardrobePatch({product:flushWardrobe}));
-  await preview(flushWardrobe,buf);
-  for(const id of surfaceProducts['floor-dry'])if(id!=='junia-nat340')await exposedFloor(id,photo,cols);
-}
-
-// Match the suite floor projection in newcastle-floor.mjs and vinyl.mjs.
-// Only this strip of previously hidden floor changes with the selection.
-async function exposedFloor(id,photo,cols){
-  const {width,height}=exposedFloorRect;
-  const dx=exposedFloorRect.left-left,dy=exposedFloorRect.top-top;
-  const buf=Buffer.alloc(width*height*4),eye=1.6;
-  const material=id==='floor-okera'?null:await loadTex(id);
-  for(let i=0;i<width;i++){
-    const col=cols[i+dx],theta=(2880-left-col.x)/focal;
-    for(let j=0;j<height;j++){
-      const y=j+dy+.5,a=floorAlpha(col,y,true);
-      if(!a)continue;
-      const wood=oak(photo,col,y);
-      let rgb;
-      if(material){
-        const r=-eye/slope(y);
-        const grain=sampleGround(material,r*Math.cos(theta),r*Math.sin(theta),0,0,eye,1/focal);
-        const light=lin[Math.round(.213*wood[0]+.715*wood[1]+.072*wood[2])]/.345;
-        rgb=grain.map((c,k)=>srgb(c*light*[1.07,1,.92][k]));
-      }else{
-        // The brown Okera finish in the room is a photograph, not a scan.
-        rgb=wood.map((v,k)=>v*[.306,.275,.25][k]);
-      }
-      put(buf,4*(j*width+i),shade(rgb,contact(col,y)),a);
-    }
-  }
-  await sharp(buf,{raw:{width,height,channels:4}}).webp({quality:96,alphaQuality:100,smartSubsample:true})
-    .toFile('public'+exposedFloorPatch(id));
-}
+const plaster=await sharp('public/pano/plaster/suite.png').resize(original.w,original.h).extractChannel(0).raw().toBuffer();
 
 // A small perspective view photographed from the same eye point for each swatch.
-async function preview(id,buf){
+async function preview(id,buf,fitted){
   const w=540,h=540, rgb=Buffer.alloc(w*h*3), yaw=-.664, pitch=.024;
-  const plaster=id===flushWardrobe?await sharp('public/pano/plaster/suite.png').resize(original.w,original.h).extractChannel(0).raw().toBuffer():null;
   for(let j=0;j<h;j++)for(let i=0;i<w;i++){
     const u=(i+.5-w/2)/312,v=(h/2-j-.5)/312;
     const d=Math.cos(pitch)-v*Math.sin(pitch);
@@ -302,17 +306,23 @@ async function preview(id,buf){
     const p=Math.floor(x-left),q=Math.floor(y-top),k=4*(p+W*q);
     const a=p<0||q<0||p>=W||q>=H?0:buf[k+3]/255;
     const c=sample(original,x,y);
-    if(plaster)shadePlaster(c,[plaster[Math.floor(y)*original.w+Math.floor(x)]]);
+    shadePlaster(c,[plaster[Math.floor(y)*original.w+Math.floor(x)]]);
     for(let ch=0;ch<3;ch++)rgb[3*(j*w+i)+ch]=a?mix(c[ch],buf[k+ch],a):c[ch];
   }
   await sharp(rgb,{raw:{width:w,height:h,channels:3}})
-    .resize(288).webp({quality:92}).toFile('public'+wardrobePreview(id));
+    .resize(288).webp({quality:92}).toFile('public'+wardrobePreview(id,fitted));
 }
 
-if(process.argv.includes('--raso')){await flushCabinet();process.exit(0);}
-for(const n of [1,2])await floorMask(n);
-if(process.argv.includes('--floor-masks'))process.exit(0);
-for(const product of Object.keys(wardrobeModels)) {
-  if(product===flushWardrobe)await flushCabinet();
-  else await cabinet(product);
+const onlyLacquer=process.argv.includes('--raso');
+if(!onlyLacquer && !process.argv.includes('--fronts'))for(const n of [1,2])await floorMask(n);
+if(!process.argv.includes('--floor-masks')){
+  for(const product of [originalWardrobe,...Object.keys(wardrobeModels)]){
+    if(onlyLacquer && product!==flushWardrobe)continue;
+    const kind=product===originalWardrobe?'original':product.replace('v5-','').replace('wardrobe-','');
+    const plate=kind==='classic'?whiteSide:kind==='raso'?lacquer:kind==='original'
+      ? {data:await sharp('public/pano/hd/suite.webp').extract(wardrobeRect).removeAlpha().raw().toBuffer(),w:W,h:H}
+      : await readRGB(variants+kind+'.webp');
+    if(kind!=='original' && (plate.w!==948 || plate.h!==1659))throw Error('Unexpected image size: '+kind);
+    for(const fitted of [false,true])await cabinet(product,kind,plate,fitted);
+  }
 }

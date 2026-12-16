@@ -74,7 +74,7 @@ const finishes = {
   'ceramica-negro-ouro': {slab:'dark'},
   'ceramica-carvao': {mean:163, contrast:.6, pigment:[58,59,63], single:'certeca-bali-grafite-50BI24.jpg'},
 };
-const joints=[289,610,1001,1462,1942];
+const joints=[289,1001,1942];
 const backJoints=joints.slice(1,-1);
 function reflection(x,y) {
   // Diffuse daylight from the glazed doors reflected in the gloss finish.
@@ -87,7 +87,7 @@ function reflection(x,y) {
 // A slab spans the full recess. Remove the three baked grout shadows
 // from the light map and retain the actual returns and contact shadows.
 function slabLight(x,y) {
-  for(const seam of backJoints) {
+  for(const seam of [610,1001,1462]) {
     if(Math.abs(x-seam)<7) return mix(surface(seam-7,y,1),surface(seam+7,y,1),(x-seam+7)/14);
   }
   return surface(x,y,1);
@@ -177,14 +177,14 @@ async function render(id) {
         ? 20+(column%2 ? span-Math.floor(clamp(d/452)*span) : Math.floor(clamp(d/452)*span))
         : (column+1)*cell/2+6+Math.floor(clamp(d/445)*(cell/2-13));
       const texture=(atlas[ty*info.width+tx]-mean)*contrast;
-      const seam=rear ? -12*gaussian(grout/1.05)+5*gaussian((grout-1.6)/.73) : 0;
+      const seam=rear ? -21*gaussian(grout/1.05)+6*gaussian((grout-1.6)/.73) : 0;
       const spec=gloss && rear ? reflection(x,y) : 0;
       const tone=(1-(single ? .80 : .64)*Math.exp(-Math.max(0,d)/49))*exposure;
-      const green=surface(x,y,1);
+      const green=slabLight(x,y);
       const shade=clamp(green/177,1);
       const led=Math.exp(-Math.max(0,d)/38);
       for(let c=0;c<3;c++){
-        const s=surface(x,y,c);
+        const s=surface(x,y,c)+green-surface(x,y,1);
         if(pigment) {
           const light=green/181;
           const diffuse=pigment[c]*[1.055,1,.936][c]*light;

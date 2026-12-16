@@ -8,12 +8,12 @@ export default function Home() {
   const path = sessionPath(code);
   const go = e => { e.preventDefault(); if (path) location.href = path; };
   return <div className="login">
-    <div className="login-art" style={{backgroundImage: 'url(/pano/sala.webp)'}}><div><small>Oliveirinha · Aveiro</small><p>A sua casa, ao seu gosto.</p></div></div>
+    <div className="login-art"><div><small>Oliveirinha · Aveiro</small><p>A sua casa, ao seu gosto.</p></div></div>
     <form className="login-form" onSubmit={go}>
       <a className="mark" href="/">DOMAINE <i>XXV</i></a>
       <div><small className="eyebrow">Acabamentos</small><h1>Escolha os materiais da sua moradia</h1>
         <p className="muted">Percorra a casa em 360° e compare os acabamentos em cada divisão. Guarde cada escolha ou confirme o conjunto no resumo.</p></div>
-      <label className="field"><span>O seu endereço pessoal</span><input type="text" value={code} onChange={e => setCode(e.target.value)} placeholder="ex.: bruno" autoCapitalize="none" autoComplete="off"/></label>
+      <label className="field"><span>O seu endereço pessoal</span><input type="text" value={code} onChange={e => setCode(e.target.value)} placeholder="Código ou link da visita" autoCapitalize="none" autoComplete="off"/></label>
       {code.trim() && !path && <p role="alert">Verifique o endereço ou introduza apenas o código da visita.</p>}
       <button className="btn big" disabled={!path}>Entrar</button>
       <small className="muted">Não tem endereço? Peça-o ao seu consultor. · <a href="/admin">Área do consultor</a></small>

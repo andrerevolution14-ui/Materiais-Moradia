@@ -5,7 +5,13 @@
    "images": {
     "kitchen-84269162": "/pano/ia/cozinha/cabinet-front--kitchen-84269162-liso-v2-modulos.webp",
     "kitchen-88491382": "/pano/ia/cozinha/cabinet-front--kitchen-88491382-modulos.webp",
-    "kitchen-79941204": "/pano/ia/cozinha/cabinet-front--kitchen-79941204-liso-v2-modulos.webp"
+    "kitchen-79941204": "/pano/ia/cozinha/cabinet-front--kitchen-79941204-mate.webp",
+    "lacado-linho": "/pano/ia/cozinha/cabinet-front--lacado-linho-mate.webp",
+    "lacado-caxemira": "/pano/ia/cozinha/cabinet-front--lacado-caxemira-mate.webp",
+    "lacado-salvia": "/pano/ia/cozinha/cabinet-front--lacado-salvia-mate.webp",
+    "lacado-oceano": "/pano/ia/cozinha/cabinet-front--lacado-oceano-mate.webp",
+    "lacado-naval": "/pano/ia/cozinha/cabinet-front--lacado-naval-mate.webp",
+    "lacado-grafite": "/pano/ia/cozinha/cabinet-front--lacado-grafite-mate.webp"
    }
   },
   "worktop": {
@@ -62,8 +68,8 @@
     "floor-newcastle": "/pano/ia/cozinha/sala--floor-dry--floor-newcastle-natural-v5.webp",
     "floor-okera": "/pano/ia/cozinha/sala--floor-dry--floor-okera-natural-v5.webp",
     "vinil-areia": "/pano/ia/cozinha/sala--floor-dry--vinil-areia.webp",
-    "vinil-espinha": "/pano/ia/cozinha/sala--floor-dry--vinil-espinha.webp",
-    "vinil-cacau": "/pano/ia/cozinha/sala--floor-dry--vinil-cacau.webp"
+    "vinil-cacau": "/pano/ia/cozinha/sala--floor-dry--vinil-cacau.webp",
+    "vinil-fume": "/pano/ia/cozinha/sala--floor-dry--vinil-fume.webp"
    },
    "none": "/pano/ia/cozinha/sala--floor-dry--junia-nat340-natural-v5.webp"
   },
@@ -133,7 +139,9 @@
    "images": {
     "urban-bege-60": "/pano/ia/wc_social/floor-wet--urban-bege-60.webp",
     "certeca-compacto-pavimento": "/pano/ia/wc_social/floor-wet--certeca-compacto-pavimento.webp",
-    "certeca-gaia-cinza": "/pano/ia/wc_social/floor-wet--certeca-gaia-cinza.webp"
+    "certeca-gaia-cinza": "/pano/ia/wc_social/floor-wet--certeca-gaia-cinza.webp",
+    "piso-carrara": "/pano/ia/wc_social/floor-wet--piso-carrara.webp",
+    "piso-marquina": "/pano/ia/wc_social/floor-wet--piso-marquina.webp"
    }
   },
   "interior-door~0": {
@@ -158,7 +166,11 @@
     "certeca-compacto-parede": "/pano/ia/wc_social/wall-tile--certeca-compacto-parede.webp",
     "certeca-bali-grafite": "/pano/ia/wc_social/wall-tile--certeca-bali-grafite.webp",
     "certeca-onix-verde": "/pano/ia/wc_social/wall-tile--certeca-onix-verde.webp",
-    "certeca-bali-azul": "/pano/ia/wc_social/wall-tile--certeca-bali-azul.webp"
+    "certeca-bali-azul": "/pano/ia/wc_social/wall-tile--certeca-bali-azul.webp",
+    "parede-statuario": "/pano/ia/wc_social/wall-tile--parede-statuario.webp",
+    "parede-carrara": "/pano/ia/wc_social/wall-tile--parede-carrara.webp",
+    "parede-bosco": "/pano/ia/wc_social/wall-tile--parede-bosco.webp",
+    "parede-marquina": "/pano/ia/wc_social/wall-tile--parede-marquina.webp"
    }
   }
  },
@@ -168,8 +180,8 @@
    "mask": "floor-dry@3-suite",
    "images": {
     "vinil-areia": "/pano/ia/suite/floor-dry--vinil-areia.webp",
-    "vinil-espinha": "/pano/ia/suite/floor-dry--vinil-espinha.webp",
-    "vinil-cacau": "/pano/ia/suite/floor-dry--vinil-cacau.webp"
+    "vinil-cacau": "/pano/ia/suite/floor-dry--vinil-cacau.webp",
+    "vinil-fume": "/pano/ia/suite/floor-dry--vinil-fume.webp"
    }
   }
  },
@@ -180,7 +192,9 @@
    "images": {
     "urban-bege-60": "/pano/ia/banho_suite/floor-wet--urban-bege-60.webp",
     "certeca-compacto-pavimento": "/pano/ia/banho_suite/floor-wet--certeca-compacto-pavimento.webp",
-    "certeca-gaia-cinza": "/pano/ia/banho_suite/floor-wet--certeca-gaia-cinza.webp"
+    "certeca-gaia-cinza": "/pano/ia/banho_suite/floor-wet--certeca-gaia-cinza.webp",
+    "piso-carrara": "/pano/ia/banho_suite/floor-wet--piso-carrara.webp",
+    "piso-marquina": "/pano/ia/banho_suite/floor-wet--piso-marquina.webp"
    }
   },
   "interior-door~0": {
@@ -207,7 +221,11 @@
     "certeca-compacto-parede": "/pano/ia/banho_suite/wall-tile--certeca-compacto-parede.webp",
     "certeca-bali-grafite": "/pano/ia/banho_suite/wall-tile--certeca-bali-grafite.webp",
     "certeca-onix-verde": "/pano/ia/banho_suite/wall-tile--certeca-onix-verde.webp",
-    "certeca-bali-azul": "/pano/ia/banho_suite/wall-tile--certeca-bali-azul.webp"
+    "certeca-bali-azul": "/pano/ia/banho_suite/wall-tile--certeca-bali-azul.webp",
+    "parede-statuario": "/pano/ia/banho_suite/wall-tile--parede-statuario.webp",
+    "parede-carrara": "/pano/ia/banho_suite/wall-tile--parede-carrara.webp",
+    "parede-bosco": "/pano/ia/banho_suite/wall-tile--parede-bosco.webp",
+    "parede-marquina": "/pano/ia/banho_suite/wall-tile--parede-marquina.webp"
    }
   }
  },

@@ -119,12 +119,33 @@ test('matte plaster leaves the highlights luminous and shadows legible, with no 
   assert.deepEqual([...rgb.slice(8)],[255,255,255,255,224,175,89,255,26,23,20,255]);
 });
 
+test('suite plaster follows the headboard and keeps the bedside light clear at both resolutions',async()=>{
+  for(const dir of ['pano','pano/hd']){
+    const {width,height}=await sharp('public/'+dir+'/suite.webp').metadata();
+    const mask=await sharp('public/pano/plaster/suite.png').resize(width,height)
+      .extractChannel(0).raw().toBuffer();
+    // Landmarks relative to the bed wall in the HD sphere.
+    const at=(x,y)=>mask[Math.floor((850+y)*height/2880)*width+Math.floor((2490+x)*width/5760)];
+    for(let x=232;x<=692;x+=4){
+      assert.ok(at(x,584)>240,'wall above the bed at '+x+' in '+dir);
+      for(let y=600;y<=658;y+=4)assert.ok(at(x,y)<15,'headboard at '+[x,y]+' in '+dir);
+    }
+    for(const [x,y] of [[209,698],[707,704],[747,724],[782,728],[828,723],[860,798],[954,498],[96,458]]){
+      assert.ok(at(x,y)>240,'exposed wall at '+[x,y]+' in '+dir);
+    }
+    for(const [x,y] of [[239,694],[185,784],[778,680],[804,742],[828,773],[903,304],[42,231]]){
+      assert.ok(at(x,y)<15,'furnishings at '+[x,y]+' in '+dir);
+    }
+  }
+});
+
 test('each 360° panorama has the same white surfaces in both resolutions, clear of furniture, tiles and sky',async()=>{
   for(const [scene,base,white,protectedPoints] of [
     ['sala_jantar','sala_jantar',[[390,34],[140,247]],[[479,300],[853,247]]],
     ['sala_jantar_posicao2','sala_jantar_posicao2',[[440,70],[150,299]],[[752,298],[556,293]]],
     ['suite','suite',[[520,40],[570,253],[106,212]],[[406,279],[720,265],[561,304]]],
     ['cozinha','cozinha-natural-v5-modulos',[[195,70],[1090,250],[910,74]],[[832,226],[545,235],[95,308]]],
+    ['wc_f2','wc_f2',[[380,51],[550,119],[460,217]],[[585,280],[573,350],[484,395],[302,309],[1065,273],[674,333]]],
     ['banho_suite','banho_suite',[[530,98],[682,215]],[[640,112],[908,211],[305,267],[562,271]]],
     ['sotao_bilhar','sotao_bilhar-v2',[[310,63],[357,303]],[[475,222],[146,220]]],
     ['sotao_chegada','sotao_chegada',[[420,44],[56,320]],[[489,221],[840,308]]],

@@ -2,7 +2,7 @@ import sharp from 'sharp';
 import {geometry,matte,H} from './banho-suite-outline.mjs';
 import {bathroomRect,bathroomPatch} from '../lib/suiteBathroom.js';
 
-const references={
+export const references={
   toilet:{'wc-91427289':'studio','wc-91427286':'essencial','wc-91427291':'neo'},
   'toilet-seat':{'tampo-nexo':'essencial','wc-82282378':'studio','wc-82264231':'neo'},
 };
@@ -11,7 +11,7 @@ const references={
 // Each row follows [column, top of lid, joint with porcelain, underside].
 // The last visible column before the projecting washbasin is intentionally
 // sampled inside the ceramic, never from the timber in the reference.
-const profiles={
+export const profiles={
   studio:{
     samples:[
       [372,423,467,485],[380,397,489,534],[390,383,507,580],[400,371,519,606],
@@ -56,7 +56,7 @@ const profiles={
 
 // Piecewise cubic interpolation with slope limiting at the turning points.
 // Avoid overshoot at the front of the seat and preserve the curved silhouette.
-function curve(points,col=1){
+export function curve(points,col=1){
   const slope=i=>(points[i+1][col]-points[i][col])/(points[i+1][0]-points[i][0]);
   const tangents=points.map((_,i)=>{
     if(!i)return slope(0);
@@ -140,7 +140,11 @@ export async function renderToilets(part,products){
           const ty=v<=b ? mid+(roof(tx)+3-mid)*(b-v)/(b-a) :
             mid+(bottom(tx)-4-mid)*(v-b)/Math.max(1,c-b);
           const p=3*(Math.floor(ty)*info.width+Math.floor(tx));
-          red+=data[p];green+=data[p+1];blue+=data[p+2];alpha++;
+          const base=(data[p]+2*data[p+1]+data[p+2])/4;
+          const weight=model==='studio'?.05:.9;
+          red+=data[p]+weight*(base-data[p]);
+          green+=data[p+1]+weight*(base-data[p+1]);
+          blue+=data[p+2]+weight*(base-data[p+2]);alpha++;
         }
       }
       if(!alpha)continue;

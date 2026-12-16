@@ -37,7 +37,7 @@ test('each kitchen finish has a matching sample, preview and full-size panorama'
   }
 });
 
-test('one continuous course with exactly three fine vertical joints on tiled kitchen walls',async()=>{
+test('one continuous course with one fine vertical joint between the large tiles on tiled kitchen walls',async()=>{
   for (const id of ceramics.filter(id=>!slabs.includes(id))) {
     const data = await sharp(hd(id)).extract(area).extractChannel(1).raw().toBuffer();
     const at = (x,y)=>data[index(x,y)];
@@ -48,7 +48,7 @@ test('one continuous course with exactly three fine vertical joints on tiled kit
       for(let y=102;y<140;y++) depth+=(at(x-2,y)+at(x+2,y))/2-at(x,y);
       if (depth/38>8) joints.push(x);
     }
-    assert.deepEqual(joints,[303,498,727],id);
+    assert.deepEqual(joints,[498],id);
     // Horizontal ledges across the clear middle bay used to split the whites
     // into two and three rows. Exclude the wash of light below the cabinets.
     for(let y=123;y<269;y++){

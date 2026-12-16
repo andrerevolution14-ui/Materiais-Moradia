@@ -2,22 +2,34 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import sharp from 'sharp';
-import {wardrobeModels,wardrobeRect,wardrobePatch,wardrobePreview,wardrobePoint,suiteWardrobeLayer,fitWardrobe,flushWardrobe,exposedFloorRect,exposedFloorPatch} from '../lib/suiteWardrobe.js';
+import {defaultAllowed,validateSelection,viewFor} from '../lib/catalog.server.js';
+import {withDraft,selected,restoreDrafts,renderSelection} from '../lib/visit.js';
+import {originalOption} from '../lib/originals.js';
+import {addWardrobeReturn} from '../lib/suiteWardrobe3D.js';
+import {Box3,Plane} from 'three';
+import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
+import {MeshoptDecoder} from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import {wardrobeModels,wardrobeRect,wardrobePatch,wardrobePreview,wardrobePoint,suiteWardrobeLayer,fitWardrobe,flushWardrobe,originalWardrobe,wardrobeChoice,builtInWardrobe,wardrobeModel,wardrobeDescription} from '../lib/suiteWardrobe.js';
 
 const json=async name=>JSON.parse(await readFile(new URL('../data/'+name+'.json',import.meta.url)));
 const asset=path=>new URL('../public'+path,import.meta.url).pathname;
 const ids=(await json('scope')).options.wardrobe;
 
-test('suite keeps the built-in until a valid wardrobe is previewed',async()=>{
-  assert.equal(suiteWardrobeLayer(null),null);
-  assert.equal(suiteWardrobeLayer('unknown'),null);
+const all=[originalWardrobe,...ids];
+
+test('the preview defaults to plaster and freestanding choices omit it',async()=>{
+  const initial=originalOption('suite','wardrobe');
+  assert.equal(initial.id,originalWardrobe);
+  assert.equal(initial.sample.src,wardrobePreview(originalWardrobe,true));
+  for (const product of [null,undefined,'unknown',originalWardrobe])
+    assert.equal(suiteWardrobeLayer(product),null);
   assert.deepEqual(ids,Object.keys(wardrobeModels));
   const products=await json('products');
   for(const id of ids){
     const p=products.find(product=>product.id===id);
     if(id===flushWardrobe){
       assert.equal(p.format,'À medida');
-      assert.equal(p.thumb.replace('assets/','/catalog/'),wardrobePreview(id));
+      assert.equal(p.thumb.replace('assets/','/catalog/'),wardrobePreview(id,true));
       const rooms=await json('room-products');
       assert.deepEqual(Object.keys(rooms).filter(r=>rooms[r].includes(id)),['suite']);
     }else{
@@ -25,20 +37,50 @@ test('suite keeps the built-in until a valid wardrobe is previewed',async()=>{
       assert.deepEqual(wardrobeModels[id].size.map(n=>Math.round(1000*n)/10).sort(),sizes);
     }
     assert.equal(p.part,'wardrobe');
-    assert.deepEqual(suiteWardrobeLayer(id,'paint-sloop'),{finish:'suite-wardrobe',product:id});
+    assert.deepEqual(suiteWardrobeLayer(wardrobeChoice(id,false)),{finish:'suite-wardrobe',product:id,fitted:false});
+    assert.equal(builtInWardrobe(id),id===flushWardrobe,'legacy selection');
     const preview=await sharp(asset(wardrobePreview(id))).metadata();
     assert.equal(preview.width,288);
     assert.equal(preview.height,288);
   }
 });
 
-test('the three projecting finishes share the same side, jamb, ceiling and plinth',async()=>{
+test('every installation survives drafts and saved selections, with one choice per wardrobe',()=>{
+  const session={slug:'test',allowed:defaultAllowed(),selections:{}};
+  const suite=s=>viewFor(s).rooms.find(r=>r.id==='suite');
+  const room=suite(session);
+  for(const model of all)for(const fitted of [false,true]){
+    const id=wardrobeChoice(model,fitted);
+    assert.equal(wardrobeModel(id),model);
+    assert.equal(builtInWardrobe(id),fitted);
+    assert.ok(wardrobeDescription(id).endsWith(fitted?'Embutido':'Sem embutir'));
+    assert.equal(validateSelection(session,'suite','wardrobe',id),true,id);
+    const draft=restoreDrafts([room],JSON.parse(JSON.stringify(withDraft({},room,'wardrobe',id))));
+    assert.equal(selected(room,'wardrobe',draft),id);
+    const saved=suite({...session,selections:{suite:{wardrobe:id}}});
+    assert.equal(selected(saved,'wardrobe',{}),id);
+    assert.equal(renderSelection(saved,'wardrobe',{},true),null);
+    assert.deepEqual(restoreDrafts([saved],draft),{});
+    const other=wardrobeChoice(model,!fitted);
+    const changed=withDraft({},saved,'wardrobe',other);
+    assert.equal(selected(saved,'wardrobe',restoreDrafts([saved],changed)),other);
+    assert.equal(Object.keys(changed).length,1);
+  }
+  for(const id of ['wardrobe-raso#embutido','wardrobe-classic#livre','wardrobe-classic#embutido#bad','toString#embutido','unknown#embutido']){
+    assert.equal(validateSelection(session,'suite','wardrobe',id),false);
+    assert.deepEqual(restoreDrafts([room],withDraft({},room,'wardrobe',id)),{});
+  }
+  assert.equal(validateSelection(session,'suite','floor-dry','junia-nat340#embutido'),false);
+});
+
+test('projecting furniture retains the correct side, clear of the door, bedding and ceiling light',async()=>{
   const files=new Set();
-  for(const product of ids.filter(id=>id!==flushWardrobe)){
-    const url=wardrobePatch(suiteWardrobeLayer(product));
-    assert.ok(url.endsWith(product+(product.endsWith('nymeria')?'-original':'')+'.webp'));
+  for(const product of ids){
+    const url=wardrobePatch(suiteWardrobeLayer(wardrobeChoice(product,false)));
+    assert.ok(url.endsWith('livre-'+product+'.webp'));
     files.add(url);
   }
+  assert.equal(files.size,ids.length);
   let silhouette;
   for(const url of files){
     const {data,info}=await sharp(asset(url)).raw().toBuffer({resolveWithObject:true});
@@ -71,37 +113,69 @@ test('the three projecting finishes share the same side, jamb, ceiling and plint
   }
 });
 
-test('flush doors remove the entire projecting side and reveal only the selected floor',async()=>{
-  const layer=suiteWardrobeLayer(flushWardrobe);
-  const {data,info}=await sharp(asset(wardrobePatch(layer))).raw().toBuffer({resolveWithObject:true});
-  assert.deepEqual([info.width,info.height,info.channels],[wardrobeRect.width,wardrobeRect.height,4]);
-  const pixel=(x,y,k=3)=>data[4*(y*info.width+x)+k];
-  for(const [x,y] of [[55,640],[720,264],[505,1175],[645,1010],[412,1260]])assert.equal(pixel(x,y),0);
-  for(const [x,y] of [[100,158],[262,73],[262,1241],[650,940],[410,730]])assert.equal(pixel(x,y),255);
-  // The viewer already applies the neutral plaster to the surrounding room.
-  for(const [x,y] of [[262,141],[615,535]]){
-    assert.ok(pixel(x,y,0)-pixel(x,y,2)<25,'warm band in exposed plaster');
+test('the five fitted fronts share the approved full-depth plaster wall and skirting',async()=>{
+  let original,mask;
+  const fronts=new Set();
+  for(const product of all){
+    const layer=suiteWardrobeLayer(wardrobeChoice(product,true));
+    const path=asset(wardrobePatch(layer));
+    const {data,info}=await sharp(path).raw().toBuffer({resolveWithObject:true});
+    const alpha=await sharp(path).extractChannel('alpha').raw().toBuffer();
+    mask??=alpha;
+    assert.ok(mask.equals(alpha),product+' changed the edge of the opening');
+    const pixel=(x,y)=>data.subarray(4*(y*info.width+x),4*(y*info.width+x+1));
+    const wall=[];
+    for(const [x,y] of [[85,239],[110,440],[115,1138],[151,734],[365,132],[262,141],[205,682],[280,522],[258,1216]]){
+      const [r,g,b,a]=pixel(x,y);
+      assert.equal(a,255,product);
+      // The reference picks up the oak floor's warm bounce at the skirting.
+      assert.ok(g>=155 && Math.max(r,g,b)-Math.min(r,g,b)<(y>1100?54:40),product+' coloured plaster at '+x+','+y);
+      wall.push(r,g,b);
+    }
+    original??=wall;
+    assert.ok(wall.every((c,i)=>Math.abs(c-original[i])<=5),product+' changed the return');
+    for(const [x,y] of [[55,640],[720,264],[505,1175],[645,1010],[412,1260],[262,1295]])assert.equal(pixel(x,y)[3],0);
+    for(const [x,y] of [[100,158],[262,73],[262,1236],[650,940],[410,730]])assert.equal(pixel(x,y)[3],255);
+    assert.ok(pixel(272,460)[1]>pixel(240,460)[1]+6,'preserve the projecting corner');
+    const seam=Array.from({length:15},(_,i)=>pixel(160,100+i)[1]);
+    assert.ok(Math.max(...seam)-Math.min(...seam)<24,'no dark line across the ceiling');
+    fronts.add(pixel(408,600).toString('hex'));
+    assert.notEqual(wardrobePreview(product,true),wardrobePreview(product,false));
+    for (const fitted of [true,false]){
+      const photo=await sharp(asset(wardrobePreview(product,fitted))).metadata();
+      assert.deepEqual([photo.width,photo.height],[288,288]);
+    }
+    if(product!==originalWardrobe){
+      const loose=suiteWardrobeLayer(wardrobeChoice(product,false));
+      const other=await sharp(asset(wardrobePatch(loose))).raw().toBuffer();
+      const p=4*(685*info.width+189);
+      assert.ok(Math.abs(other[p+1]-data[p+1])>12,product+' kept the plaster in freestanding mode');
+    }
   }
-  // The old outer corner cannot divide the first door, or its new ceiling.
-  for(const y of [145,415,800,1020])assert.ok(Math.abs(pixel(251,y,1)-pixel(267,y,1))<10);
-  const floors=(await json('scope')).options['floor-dry'];
-  const paths=new Set();
-  for(const id of floors){
-    for(const product of ids.filter(p=>p!==flushWardrobe))assert.equal(suiteWardrobeLayer(product,id).floor,undefined);
-    const selected=suiteWardrobeLayer(flushWardrobe,id);
-    assert.equal(wardrobePatch(selected),wardrobePatch(layer));
-    if(id==='junia-nat340'){assert.deepEqual(selected,layer);continue;}
-    assert.equal(selected.floor,id);
-    const path=exposedFloorPatch(id);
-    paths.add(path);
-    const {left,top,width,height}=exposedFloorRect;
-    const {data:alpha,info:meta}=await sharp(asset(path)).extractChannel('alpha').raw().toBuffer({resolveWithObject:true});
-    assert.deepEqual([meta.width,meta.height],[width,height]);
-    const at=(x,y)=>alpha[(y+wardrobeRect.top-top)*width+x+wardrobeRect.left-left];
-    for(const [x,y] of [[262,1140],[262,1240],[400,1100],[530,1000]])assert.equal(at(x,y),255,id);
-    for(const [x,y] of [[262,1060],[450,947],[505,1175],[645,1010],[412,1260]])assert.equal(at(x,y),0,id);
+  assert.equal(fronts.size,5);
+});
+
+test('the 3D return reaches the ceiling and fits between the wardrobe and the actual door frame',async()=>{
+  const glb=await readFile(asset('/models/casa.glb'));
+  const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  const {scene}=await loader.parseAsync(glb.buffer.slice(glb.byteOffset,glb.byteOffset+glb.byteLength),'');
+  const find=part=>scene.getObjectsByProperty('isMesh',true).find(mesh=>
+    mesh.userData.room==='suite' && mesh.userData.part===part);
+  const wardrobe=find('wardrobe'),door=find('interior-door');
+  const plane=new Plane();
+  const wall=addWardrobeReturn(scene,wardrobe,plane);
+  assert.equal(wall.visible,false);
+  const box=object=>new Box3().setFromObject(object,true);
+  const side=box(wall.children[0]),unit=box(wardrobe);
+  assert.ok(Math.abs(side.min.x-unit.max.x)<.01 && Math.abs(side.min.y-unit.min.y)<.01);
+  assert.ok(side.min.z<unit.min.z && side.max.z>unit.max.z);
+  assert.ok(Math.abs(side.max.y-550)<.01);
+  assert.ok(box(wall).max.x<box(door).min.x);
+  for(const piece of wall.children){
+    assert.notEqual(piece.material,wardrobe.material);
+    assert.equal(piece.material.clippingPlanes[0],plane);
+    assert.equal(piece.material.color.getHexString(),'f5f4f1');
   }
-  assert.equal(paths.size,floors.length-1);
 });
 
 test('the full-height corners stay clear of the materials panel and screen edges',()=>{

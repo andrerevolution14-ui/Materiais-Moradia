@@ -31,15 +31,18 @@
    "interior-door": ["porta-holanda-branca", "porta-berna-natural", "porta-viena-cinza"],
    "wall-tile": ["urban-bege-30", "certeca-compacto-parede", "certeca-bali-grafite", "certeca-onix-verde", "certeca-bali-azul"]
   },
+  "wc-comum": {
+   "wall-tile": ["urban-bege-30", "certeca-compacto-parede", "certeca-bali-grafite", "certeca-onix-verde", "certeca-bali-azul"]
+  },
   "wc-servico": {
    "interior-door": ["porta-holanda-branca", "porta-berna-natural", "porta-viena-cinza"],
    "wall-tile": ["urban-bege-30", "certeca-compacto-parede", "certeca-bali-grafite", "certeca-onix-verde", "certeca-bali-azul"]
   }
  },
- "scenes": ["cozinha", "sala_jantar", "sala_jantar_posicao2", "wc_social", "suite", "banho_suite", "sotao_chegada", "sotao_bilhar"],
- "rooms": ["cozinha", "sala", "wc-servico", "suite", "wc-suite", "sotao"],
+ "scenes": ["cozinha", "sala_jantar", "sala_jantar_posicao2", "wc_social", "suite", "banho_suite", "wc_f2", "sotao_chegada", "sotao_bilhar"],
+ "rooms": ["cozinha", "sala", "wc-servico", "suite", "wc-suite", "wc-comum", "sotao"],
  "options": {
-  "floor-dry": ["junia-nat340", "floor-newcastle", "floor-okera", "vinil-areia", "vinil-espinha", "vinil-cacau"],
+  "floor-dry": ["junia-nat340", "floor-newcastle", "floor-okera", "vinil-areia", "vinil-fume", "vinil-cacau"],
   "skirting": ["rodape-faus-branco", "rodape-dimoldura-carvalho", "v5-skirting-jointec"],
   "interior-door": ["porta-holanda-branca", "porta-turim-carvalho", "porta-viena-cinza"],
   "door-handle": ["puxador-sara-preto", "puxador-sara-inox", "v5-handle-arosa-gold"],

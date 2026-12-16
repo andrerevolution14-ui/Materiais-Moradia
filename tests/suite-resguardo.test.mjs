@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {wetTiles} from '../lib/materials.js';
 import sharp from 'sharp';
 import {bathroomLayers,bathroomPatch,bathroomRect,screenModels,screenPreview} from '../lib/suiteBathroom.js';
 
@@ -22,7 +23,7 @@ test('Suíte · só uma escolha de resguardo substitui a grelha da fotografia',(
   assert.deepEqual(layers({}),[]);
   assert.deepEqual(layers({...other,'shower-screen':'inexistente'}),layers(other));
   assert.ok(layers(other).every(l=>l.part!=='shower-back'&&!l.behind));
-  assert.deepEqual(Object.keys(screenModels).sort(),[...ids].sort());
+  assert.deepEqual(Object.keys(screenModels).sort(),[...ids,'vidro-correr','vidro-canelado'].sort());
   for(const id of ids){
     for(const wall of [null,...options['wall-tile']]){
       const stack=layers({...other,'shower-screen':id,'wall-tile':wall});
@@ -108,13 +109,15 @@ test('Suíte · a base sobrepõe-se ao pavimento e fica por baixo do vidro',asyn
 
 test('Suíte · a junta longitudinal atravessa a entrada do duche nos três pavimentos',async()=>{
   const focal=2880/Math.PI;
-  const x=.6+2.97*Math.tan((2288-2880)/focal+.547);
   for(const id of options['floor-wet']){
+    const spacing=wetTiles[id].w;
+    const x=spacing+2.97*Math.tan((2288-2880)/focal+.547);
     const file='public'+suite['floor-wet'].images[id].replace('/pano/','/pano/hd/');
     const green=await sharp(file).extractChannel(1).raw().toBuffer();
     const patch=await sharp('public'+bathroomPatch('shower-floor',id)).extractChannel(1).raw().toBuffer();
     const {left,top,width}=bathroomRect('shower-floor');
-    for(const z of [1.73,2.01,2.15,2.48,2.68]){
+    // The wide tile's joint passes under the suspended toilet at 1.73–2.01 m.
+    for(const z of spacing===1.2?[1.32,1.58,2.10,2.15,2.48,2.68]:[1.73,2.01,2.15,2.48,2.68]){
       const col=Math.floor(2880+focal*(Math.atan2(x,z)-.547));
       const row=Math.floor(1440+focal*Math.atan(1.5/Math.hypot(x,z)));
       for(const [g,p] of [[green,row*5760+col],...(row>=top+224?[]:[[patch,(row-top)*width+col-left]])]){

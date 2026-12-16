@@ -17,10 +17,10 @@ input:focus,textarea:focus,select:focus{border-bottom-color:var(--ink)}textarea{
 
 /* Login e entrada */
 .login{min-height:100dvh;display:grid;grid-template-columns:minmax(0,1.35fr) minmax(360px,1fr)}
-.login-art{background:#111 center/cover;position:relative;filter:grayscale(.15)}.login-art:after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.05),rgba(0,0,0,.55))}
+.login-art{background:#201e1c url('/atelier-materiais.webp') 56% center/cover;position:relative}.login-art:after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.05),rgba(0,0,0,.55))}
 .login-art>div{position:absolute;left:48px;bottom:44px;color:#fff;z-index:1}.login-art small{font-size:10px;letter-spacing:.3em;text-transform:uppercase;opacity:.85}.login-art p{font:400 44px/1.1 var(--serif);margin:10px 0 0;max-width:460px}
 .login-form{display:flex;flex-direction:column;justify-content:center;gap:30px;padding:56px clamp(32px,6vw,88px);max-width:560px;width:100%;justify-self:center}
-.login-form h1{font:400 clamp(34px,3.4vw,46px)/1.08 var(--serif);margin:0 0 14px;letter-spacing:-.01em}.login-form .mark{position:absolute;top:40px}
+.login-form h1{font:400 clamp(34px,3.4vw,46px)/1.08 var(--serif);margin:0 0 14px;letter-spacing:-.01em}.login-form .mark{display:flex;gap:8px;align-items:center}.login-form .mark:before{content:'';width:38px;height:38px;background:url(/icon.svg?v=2) center/contain no-repeat;margin-right:5px}@media(min-width:861px) and (min-height:734px){.login-form .mark{position:absolute;top:40px}}
 .field span{display:block;font-size:10px;letter-spacing:.24em;text-transform:uppercase;color:var(--muted)}
 @media(max-width:860px){.login{grid-template-columns:1fr;grid-template-rows:38vh auto}.login-art>div{left:24px;bottom:22px}.login-art p{font-size:30px}.login-form{padding:36px 24px 48px;gap:24px}.login-form .mark{position:static}}
 
@@ -92,7 +92,7 @@ input:focus,textarea:focus,select:focus{border-bottom-color:var(--ink)}textarea{
 .matpoint i{width:18px;height:18px;border-radius:50%;border:2.5px solid #fff;background:rgba(255,255,255,.35);box-shadow:0 0 0 6px rgba(255,255,255,.22),0 2px 12px rgba(0,0,0,.4);transition:transform .2s,box-shadow .2s;animation:matpulse 2.4s ease-in-out infinite}
 .matpoint:hover i,.matpoint.on i{transform:scale(1.25);box-shadow:0 0 0 8px rgba(255,255,255,.4),0 2px 12px rgba(0,0,0,.4);animation:none}
 .matpoint span{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);margin-bottom:4px;white-space:nowrap;font-size:11px;letter-spacing:.06em;padding:5px 10px;background:var(--glass);backdrop-filter:blur(10px);opacity:0;transition:opacity .2s;pointer-events:none}
-.matpoint:hover span,.matpoint:focus span,.matpoint.on span{opacity:1}
+.matpoint:hover span,.matpoint:focus-visible span{opacity:1}
 @keyframes matpulse{0%,100%{box-shadow:0 0 0 4px rgba(255,255,255,.25),0 2px 12px rgba(0,0,0,.4)}50%{box-shadow:0 0 0 9px rgba(255,255,255,.08),0 2px 12px rgba(0,0,0,.4)}}
 
 /* The scene stays visible while a complete material replacement is prepared. */
@@ -119,8 +119,7 @@ input:focus,textarea:focus,select:focus{border-bottom-color:var(--ink)}textarea{
 
 /* Comparação de acabamentos na cozinha */
 [data-kitchen-detail] .pano{right:440px;overflow:hidden}
-[data-kitchen-detail] .matpoint.on,
-:is([data-kitchen-detail="wall"],[data-kitchen-detail="worktop"]) .matpoint:is([data-part="kitchen-tap"],[data-part="sink"],[data-part="worktop"]){visibility:hidden}
+
 [data-kitchen-detail] .options{grid-template-columns:repeat(3,minmax(0,1fr));padding:4px 16px 16px}
 [data-kitchen-detail] .option{position:relative;min-width:0}
 [data-kitchen-detail] .option img{aspect-ratio:1.55}
@@ -196,7 +195,7 @@ input:focus,textarea:focus,select:focus{border-bottom-color:var(--ink)}textarea{
 
 /* Roupeiros e portas da suíte */
 :is([data-wardrobe],[data-suite-door]) .drawer:not(.wide){z-index:4}
-:is([data-wardrobe],[data-suite-door]) .matpoint.on{visibility:hidden}
+
 [data-suite-door="suite/interior-door"] .matpoint[data-part="door-handle"]{margin-top:32px}
 [data-wardrobe] .wardrobe-options{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;padding:4px 16px 16px}
 .wardrobe-options .option{min-width:0;position:relative;overflow-wrap:anywhere}
@@ -229,8 +228,8 @@ input:focus,textarea:focus,select:focus{border-bottom-color:var(--ink)}textarea{
   :is([data-wardrobe],[data-suite-door]) .status{display:none}
 }
 @media(max-width:760px){
-  [data-scene="banho_suite"] .matpoint i{width:14px;height:14px;border-width:2px}
-  :is([data-compare],[data-scene="banho_suite"]):has(.drawer:not(.wide)) .pano,
+  [data-full-bath] .matpoint i{width:14px;height:14px;border-width:2px}
+  :is([data-compare],[data-full-bath]):has(.drawer:not(.wide)) .pano,
   :is([data-wardrobe],[data-suite-door]) .pano{top:max(60px,calc(env(safe-area-inset-top) + 46px));bottom:52dvh}
   :is([data-wardrobe],[data-suite-door]) .drawer:not(.wide){height:52dvh}
   :is([data-wardrobe],[data-suite-door]) .drawer-head{padding:9px 16px;align-items:center}
@@ -247,53 +246,53 @@ input:focus,textarea:focus,select:focus{border-bottom-color:var(--ink)}textarea{
 }
 
 /* WC, portas da suíte e sótão — três amostras por fila, mesmo com o painel inferior. */
-:is([data-scene="wc_social"],[data-scene="banho_suite"],[data-suite-door],[data-compare]) .drawer:not(.wide){z-index:4}
-:is([data-scene="wc_social"],[data-scene="banho_suite"],[data-suite-door],[data-compare]) .options{grid-template-columns:repeat(3,minmax(0,1fr));padding:4px 16px 16px}
-:is([data-scene="wc_social"],[data-scene="banho_suite"],[data-suite-door],[data-compare]) .option{min-width:0;overflow-wrap:anywhere}
+:is([data-scene="wc_social"],[data-full-bath],[data-suite-door],[data-compare]) .drawer:not(.wide){z-index:4}
+:is([data-scene="wc_social"],[data-full-bath],[data-suite-door],[data-compare]) .options{grid-template-columns:repeat(3,minmax(0,1fr));padding:4px 16px 16px}
+:is([data-scene="wc_social"],[data-full-bath],[data-suite-door],[data-compare]) .option{min-width:0;overflow-wrap:anywhere}
 .option .noimg{display:grid;place-items:center;color:var(--muted)}
-:is([data-scene="wc_social"],[data-scene="banho_suite"],[data-suite-door],[data-compare]) .option :is(img,.noimg){aspect-ratio:1.15;object-fit:contain;background:white}
-:is([data-scene="wc_social"],[data-scene="banho_suite"],[data-suite-door],[data-compare]) .option span{padding:7px;line-height:1.35}
-:is([data-scene="wc_social"],[data-scene="banho_suite"],[data-suite-door],[data-compare]) .option[aria-pressed=true]{background:#f4f3ef}
-:is([data-scene="wc_social"],[data-scene="banho_suite"],[data-suite-door],[data-compare]) .door-options .option img{aspect-ratio:1.04;padding:5px 0 0}
-:is([data-scene="wc_social"],[data-scene="banho_suite"]) .wall-options .option :is(img,.noimg){aspect-ratio:2;object-fit:cover}
-:is([data-scene="wc_social"],[data-scene="banho_suite"]) .wall-options .option span{padding:6px;line-height:1.2}
-:is([data-scene="wc_social"],[data-scene="banho_suite"]) .wall-options .option small{display:block;margin-top:3px}
-:is([data-scene="wc_social"],[data-scene="banho_suite"],[data-suite-door],[data-compare]) .finish-note strong{display:block;font-weight:500;color:var(--ink)}
-:is([data-scene="wc_social"],[data-scene="banho_suite"],[data-suite-door],[data-compare]) .finish-note{grid-column:1/-1;color:#57564f;font-size:12px;line-height:1.45;margin:4px 0 0}
-:is([data-scene="wc_social"],[data-scene="banho_suite"],[data-suite-door],[data-compare]) .group-head{padding:13px 18px}
-:is([data-scene="wc_social"],[data-scene="banho_suite"],[data-suite-door],[data-compare]) .matpoint{width:44px;height:44px}
-:is([data-scene="wc_social"],[data-scene="banho_suite"],[data-suite-door],[data-compare]) .matpoint i{animation:none;box-shadow:0 0 0 5px #ffffff38,0 1px 6px #0007}
-:is([data-scene="wc_social"],[data-scene="banho_suite"],[data-suite-door],[data-compare]) .matpoint.on{visibility:hidden}
-:is([data-scene="wc_social"],[data-scene="banho_suite"],[data-suite-door],[data-compare]) .option[aria-pressed=true]{position:relative}
-:is([data-scene="wc_social"],[data-scene="banho_suite"],[data-suite-door],[data-compare]) .option[aria-pressed=true]::after{content:"✓";position:absolute;right:4px;top:4px;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;background:#25342e;color:white;font-size:12px}
+:is([data-scene="wc_social"],[data-full-bath],[data-suite-door],[data-compare]) .option :is(img,.noimg){aspect-ratio:1.15;object-fit:contain;background:white}
+:is([data-scene="wc_social"],[data-full-bath],[data-suite-door],[data-compare]) .option span{padding:7px;line-height:1.35}
+:is([data-scene="wc_social"],[data-full-bath],[data-suite-door],[data-compare]) .option[aria-pressed=true]{background:#f4f3ef}
+:is([data-scene="wc_social"],[data-full-bath],[data-suite-door],[data-compare]) .door-options .option img{aspect-ratio:1.04;padding:5px 0 0}
+:is([data-scene="wc_social"],[data-full-bath]) .wall-options .option :is(img,.noimg){aspect-ratio:2;object-fit:cover}
+:is([data-scene="wc_social"],[data-full-bath]) .wall-options .option span{padding:6px;line-height:1.2}
+:is([data-scene="wc_social"],[data-full-bath]) .wall-options .option small{display:block;margin-top:3px}
+:is([data-scene="wc_social"],[data-full-bath],[data-suite-door],[data-compare]) .finish-note strong{display:block;font-weight:500;color:var(--ink)}
+:is([data-scene="wc_social"],[data-full-bath],[data-suite-door],[data-compare]) .finish-note{grid-column:1/-1;color:#57564f;font-size:12px;line-height:1.45;margin:4px 0 0}
+:is([data-scene="wc_social"],[data-full-bath],[data-suite-door],[data-compare]) .group-head{padding:13px 18px}
+:is([data-scene="wc_social"],[data-full-bath],[data-suite-door],[data-compare]) .matpoint{width:44px;height:44px}
+:is([data-scene="wc_social"],[data-full-bath],[data-suite-door],[data-compare]) .matpoint i{animation:none;box-shadow:0 0 0 5px #ffffff38,0 1px 6px #0007}
+
+:is([data-scene="wc_social"],[data-full-bath],[data-suite-door],[data-compare]) .option[aria-pressed=true]{position:relative}
+:is([data-scene="wc_social"],[data-full-bath],[data-suite-door],[data-compare]) .option[aria-pressed=true]::after{content:"✓";position:absolute;right:4px;top:4px;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;background:#25342e;color:white;font-size:12px}
 @media(min-width:761px) and (max-width:1100px){
-  :is([data-scene="wc_social"],[data-scene="banho_suite"],[data-suite-door],[data-compare]) .drawer:not(.wide){width: min(360px,42vw);right:14px}
+  :is([data-scene="wc_social"],[data-full-bath],[data-suite-door],[data-compare]) .drawer:not(.wide){width: min(360px,42vw);right:14px}
 }
 @media(max-width:760px){
-  :is([data-scene="wc_social"],[data-scene="banho_suite"],[data-suite-door],[data-compare]) .drawer:not(.wide){height:52dvh}
-  :is([data-scene="wc_social"],[data-scene="banho_suite"],[data-suite-door],[data-compare]) .drawer:not(.wide) .drawer-head{padding:12px 16px;align-items:center}
-  :is([data-scene="wc_social"],[data-scene="banho_suite"],[data-suite-door],[data-compare]) .drawer:not(.wide) h2{font-size:21px;margin-top:1px}
-  :is([data-scene="wc_social"],[data-scene="banho_suite"],[data-suite-door],[data-compare]) .drawer:not(.wide) .drawer-head small{display:none}
-  :is([data-scene="wc_social"],[data-scene="banho_suite"],[data-suite-door],[data-compare]) .options{gap:6px;padding:4px 12px 10px}
-  :is([data-scene="wc_social"],[data-scene="banho_suite"],[data-suite-door],[data-compare]) .option :is(img,.noimg){aspect-ratio:1.6}
-  :is([data-scene="wc_social"],[data-scene="banho_suite"],[data-suite-door],[data-compare]) .option span{padding:5px;font-size:11px}
-  :is([data-scene="wc_social"],[data-scene="banho_suite"],[data-suite-door],[data-compare]) .group-head{padding:9px 16px}
-  :is([data-scene="wc_social"],[data-scene="banho_suite"],[data-suite-door],[data-compare]) .register{margin-top:0;padding:9px 10px}
-  :is([data-scene="wc_social"],[data-scene="banho_suite"],[data-suite-door],[data-compare]):has(.drawer:not(.wide)) :is(.where,.pano-controls){display:none}
-  :is([data-scene="wc_social"],[data-scene="banho_suite"],[data-suite-door],[data-compare]) .actions{max-width:100%;margin:0 auto}
-  :is([data-scene="wc_social"],[data-scene="banho_suite"],[data-suite-door],[data-compare]) .actions button{flex-shrink:0;white-space:nowrap;letter-spacing:.06em;padding-inline:9px}
-  :is([data-scene="wc_social"],[data-scene="banho_suite"],[data-suite-door],[data-compare]) .topbar{justify-content:center;gap:6px}
-  :is([data-scene="wc_social"],[data-scene="banho_suite"],[data-suite-door],[data-compare]):has(.drawer:not(.wide)) .mark{display:none}
+  :is([data-scene="wc_social"],[data-full-bath],[data-suite-door],[data-compare]) .drawer:not(.wide){height:52dvh}
+  :is([data-scene="wc_social"],[data-full-bath],[data-suite-door],[data-compare]) .drawer:not(.wide) .drawer-head{padding:12px 16px;align-items:center}
+  :is([data-scene="wc_social"],[data-full-bath],[data-suite-door],[data-compare]) .drawer:not(.wide) h2{font-size:21px;margin-top:1px}
+  :is([data-scene="wc_social"],[data-full-bath],[data-suite-door],[data-compare]) .drawer:not(.wide) .drawer-head small{display:none}
+  :is([data-scene="wc_social"],[data-full-bath],[data-suite-door],[data-compare]) .options{gap:6px;padding:4px 12px 10px}
+  :is([data-scene="wc_social"],[data-full-bath],[data-suite-door],[data-compare]) .option :is(img,.noimg){aspect-ratio:1.6}
+  :is([data-scene="wc_social"],[data-full-bath],[data-suite-door],[data-compare]) .option span{padding:5px;font-size:11px}
+  :is([data-scene="wc_social"],[data-full-bath],[data-suite-door],[data-compare]) .group-head{padding:9px 16px}
+  :is([data-scene="wc_social"],[data-full-bath],[data-suite-door],[data-compare]) .register{margin-top:0;padding:9px 10px}
+  :is([data-scene="wc_social"],[data-full-bath],[data-suite-door],[data-compare]):has(.drawer:not(.wide)) :is(.where,.pano-controls){display:none}
+  :is([data-scene="wc_social"],[data-full-bath],[data-suite-door],[data-compare]) .actions{max-width:100%;margin:0 auto}
+  :is([data-scene="wc_social"],[data-full-bath],[data-suite-door],[data-compare]) .actions button{flex-shrink:0;white-space:nowrap;letter-spacing:.06em;padding-inline:9px}
+  :is([data-scene="wc_social"],[data-full-bath],[data-suite-door],[data-compare]) .topbar{justify-content:center;gap:6px}
+  :is([data-scene="wc_social"],[data-full-bath],[data-suite-door],[data-compare]):has(.drawer:not(.wide)) .mark{display:none}
 }
 
 /* O nome completo da divisão precisa de espaço ao lado do menu. */
 @media(min-width:1101px) and (max-width:1275px){
-  [data-scene="banho_suite"] .where{left:28px;top:94px;transform:none;text-align:left;align-items:flex-start}
+  [data-full-bath] .where{left:28px;top:94px;transform:none;text-align:left;align-items:flex-start}
 }
 @media(min-width:761px) and (max-width:1100px){
-  [data-scene="banho_suite"] .drawer:not(.wide) .drawer-head{padding:16px 18px}
-  [data-scene="banho_suite"] .drawer:not(.wide) h2{font-size:23px}
-  [data-scene="banho_suite"]:has(.drawer) .status .hint{display:none}
+  [data-full-bath] .drawer:not(.wide) .drawer-head{padding:16px 18px}
+  [data-full-bath] .drawer:not(.wide) h2{font-size:23px}
+  [data-full-bath]:has(.drawer) .status .hint{display:none}
 }
 
 [data-compare] .hotspot i{width:37px;height:15px;border:3px solid #fffd;background:#ffffff0d;backdrop-filter:none;box-shadow:0 2px 6px #0004}

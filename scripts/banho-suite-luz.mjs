@@ -10,9 +10,9 @@ const smooth=t=>{const s=clamp(t);return s*s*(3-2*s)};
 const room={file:'ambiente',width:1250,height:935,f:490,yaw:.047,pitch:-.318};
 const floor={file:'pavimento',width:1130,height:850,f:615,yaw:-.254,pitch:-1.1};
 
-async function reference(camera,mask,flat){
+export async function reference(camera,mask,flat){
   const {file,width,height,f,yaw,pitch}=camera;
-  const image=await sharp(dir+file+'.png').resize(width,height,{fit:'fill'}).removeAlpha().raw().toBuffer();
+  const image=await sharp(camera.path ?? dir+file+'.png').resize(width,height,{fit:'fill'}).removeAlpha().raw().toBuffer();
   const cp=Math.cos(pitch),sp=Math.sin(pitch);
   const weight=Buffer.alloc(width*height),luma=Buffer.alloc(width*height);
   for(let j=0;j<height;j++)for(let i=0;i<width;i++){
@@ -53,7 +53,7 @@ async function reference(camera,mask,flat){
     const alpha=(1-dy)*((1-dx)*blur[k+1]+dx*blur[k+4])+dy*((1-dx)*blur[l+1]+dx*blur[l+4]);
     if(alpha<5)return base;
     const g=(1-dy)*((1-dx)*blur[k]+dx*blur[k+3])+dy*((1-dx)*blur[l]+dx*blur[l+3]);
-    const value=g*255/(alpha*(flat?209:161));
+    const value=g*255/(alpha*(camera.level ?? (flat?209:161)));
     const mix=.91*smooth(border/100)*smooth((alpha-5)/52);
     return base+(value-base)*mix;
   };
@@ -68,9 +68,9 @@ export async function lighting(mask,flat){
 
 // Extract only the mineral relief inside a single tile. Reflected repeats
 // avoid discontinuities. The product itself supplies its colour and veins.
-export async function relief(flat){
-  const [file,left,top,n]=flat?['pavimento',538,473,169]:['ambiente',783,270,118];
-  const chip=sharp(dir+file+'.png').extract({left,top,width:n,height:n}).extractChannel(1);
+export async function relief(flat,patch){
+  const [file,left,top,n]=patch ?? (flat?['pavimento',538,473,169]:['ambiente',783,270,118]);
+  const chip=sharp(patch?file:dir+file+'.png').extract({left,top,width:n,height:n}).extractChannel(1);
   const [source,mean]=await Promise.all([chip.clone().raw().toBuffer(),chip.clone().blur(7).raw().toBuffer()]);
   const reflect=i=>{const x=i%(2*n);return x<n?x:2*n-x-1};
   return (x,y)=>{

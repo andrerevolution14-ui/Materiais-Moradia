@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
+import {wetTiles} from '../lib/materials.js';
 import sharp from 'sharp';
 import {alignWcWall,wallY} from '../lib/wcSocial.js';
 
@@ -28,7 +29,7 @@ function groutContrast(pixels, width, axis, distance) {
   return score/160;
 }
 
-test('WC social uses the same 60 cm grid for all floor finishes in preview and HD',async()=>{
+test('WC social uses the catalogue grid for each floor finish in preview and HD',async()=>{
   for (const [product,path] of Object.entries(floor.images)) for (const hd of [false,true]) {
     const url = hd ? path.replace('/pano/','/pano/hd/') : path;
     const {data,info} = await sharp(new URL(url.slice(1),root).pathname)
@@ -36,8 +37,17 @@ test('WC social uses the same 60 cm grid for all floor finishes in preview and H
     for (const axis of ['column','row']) {
       const label = product+' '+info.width+' '+axis;
       const contrast = d => groutContrast(data,info.width,axis,d);
-      assert.ok(contrast(.60)>6,label+' missing 60 cm joint');
-      for (const old of [.30,.335]) assert.ok(contrast(old)<5,label+' extra joint at '+old);
+      const spacing=axis==='column'?wetTiles[product].w:wetTiles[product].h;
+      // The return is shorter than 90 cm. Check for no additional
+      // cuts in it and measure the through-joint on the longer axis.
+      if(axis==='row'){
+        for(const v of [.25,.4,.6])assert.ok(Math.abs(contrast(v))<6,label+' unexpected joint at '+v);
+        continue;
+      }
+      const seam=spacing===.9?spacing:0;
+      assert.ok(contrast(seam)*(product==='piso-marquina'?-1:1)>2,label+' joint '+seam+' contrast '+contrast(seam));
+      const middle=Math.min(spacing*.5,.4);
+      assert.ok(contrast(middle)<6,label+' extra joint at '+middle);
     }
   }
 });

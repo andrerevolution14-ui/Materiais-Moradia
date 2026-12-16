@@ -33,8 +33,8 @@ const rooms={
   suite:{
     source:'masks/suite/ia--wall-paint.png',
     ceiling:'M0 0 H1152 V80 Q1030 76 960 135 Q862 134 805 154 L779 164 Q735 177 688 206 L652 223 Q581 219 515 224 L432 167 L400 184 L357 175 Q308 166 232 179 Q152 85 0 82Z',
-    returns:'M0 139 Q63 139 116 162 Q79 179 41 225 L0 223Z M80.5 210 Q110 191 136 178 V221 Q119 225 105 231 L80.5 228Z M0 75 Q164 79 233 166 L198 171 Q111 106 0 102Z M1007 110 Q1090 57 1152 73 V102 L1122 103 L1122 316 H1030Z M358 176 L400 182 V206 L359 201Z M641 219 L681 204 L676 321 L661 319 L661 312 L659 308 L657 296 L645 296 L641 309 L638 317 V275Z M689 205 Q734 176 777 164 L777 199 L691 227Z',
-    protect:'M0 102 Q107 105 191 165 V205 L149 180 Q78 138 0 141Z M299 198 H314 L356 174 L363 174 V344 H299Z M648 299 L659 294 L665 316 L646 317Z'
+    returns:'M0 139 Q63 139 116 162 Q79 179 41 225 L0 223Z M80.5 210 Q110 191 136 178 V221 Q119 225 105 231 L80.5 228Z M0 75 Q164 79 233 166 L198 171 Q111 106 0 102Z M1007 110 Q1090 57 1152 73 V102 L1122 103 L1122 316 H1030Z M358 176 L400 182 V206 L359 201Z M689 205 Q734 176 777 164 L777 199 L691 227Z',
+    protect:'M0 102 Q107 105 191 165 V205 L149 180 Q78 138 0 141Z M299 198 H314 L356 174 L363 174 V344 H299Z'
   },
   sotao_bilhar:{
     crop:[540,1720],
@@ -110,6 +110,42 @@ async function kitchenPendant(alpha) {
   }
   await sharp(front,{raw:{width:W,height:H,channels:1}}).toColourspace('b-w').png({compressionLevel:9}).toFile(path);
 }
+
+// Trace the actual suite panorama at HD resolution. The old paint mask
+// includes parts of the headboard, so replace its coverage in this area
+// instead of adding to it. The origin is (2490, 850) on the sphere.
+async function suiteBedWall(alpha) {
+  const rect={left:-824,top:-140,width:2380,height:1230};
+  const {left,top,width,height}=rect;
+  const wall=await matte([
+    // Follow the ceiling and window reveal between the two curtains,
+    // then the bedside table, upholstered bed, wardrobe and door frame.
+    `M-824 -140 H1556 V-70 L1534 -89 V-100 L1395 -44 L1393 123
+     Q1184 188 970 281 L971 921 L945 909
+     Q942 560 945 216 L933 195 L894 218
+     C893 380 887 520 888 868 L850 842 V761 L820 748
+     L719 747 L718 756 L700 733 L699 593
+     Q696 590 677 590 Q601 591 450 591 Q315 591 227 593
+     Q224 593 224 597 V680 L218 686 L223 696 L224 721
+     Q222 733 213 744 L207 745 L199 753 L146 797
+     L125 814 L120 824 L104 837 L87.5 845
+     L88 365 L85 361 L87.5 358 V253
+     Q-139 91 -330 -17 Q-416 24 -495 67
+     Q-499 180 -497.5 1040 L-495 1069 L-528 1078 L-527 185
+     Q-605 169 -683.5 158 V29 L-708 21 Q-770 54 -824 86Z`
+  ],[
+    // Leave the light cast on the wall between the shade, stem and plant.
+    `M729 695 Q731 660 735 630 Q764 625 796 630 Q802 660 805 695
+     Q792 698 769.5 698 L770 744 L785 748 V753 H744 V748
+     L766 744 L766.5 698 Q745 698 729 695Z`,
+    `M792 750 Q791 740 794 726 L799 724 L796 715 L802 715
+     Q803 708 810 711 L811 725 Q819 723 815 734 L818 735 L818 751Z`
+  ],rect);
+  for(let y=0;y<height;y++){
+    wall.copy(alpha,(850+top+y)*W+2490+left,y*width,(y+1)*width);
+  }
+}
+
 async function wallMask(scene,{source,crop}) {
   if(source)return sharp(root+'/'+source).resize(W,H).extractChannel(0).raw().toBuffer();
   // Only the pre-existing alpha channel is used, never the finish colour.
@@ -126,6 +162,14 @@ for(const scene of [...Object.keys(rooms),'banho_suite']){
     for(let i=0;i<alpha.length;i++)alpha[i]=Math.max(alpha[i],ceiling[i]);
     if(scene==='cozinha')await kitchenPendant(alpha);
     if(scene==='suite'){
+      await suiteBedWall(alpha);
+      // The old low-resolution paint stopped short of the hinge stile.
+      // Carry plaster to its measured arris without painting the frame.
+      for(let y=963;y<2001;y++){
+        const dy=y-822;
+        const edge=1460+(dy<163?46:dy<389?41.5+(dy-163)*1.5/226:43+2*Math.max(0,dy-980)/199);
+        for(let x=1490;x<edge;x++)alpha[y*W+x]=Math.round(255*Math.min(1,edge-x));
+      }
       // Between the narrow leaves and the two stems the wall is visible.
       const rect={left:990,top:1120,width:500,height:790};
       const rgb=await sharp(root+'/hd/suite.webp').extract(rect).removeAlpha().raw().toBuffer();
@@ -133,7 +177,7 @@ for(const scene of [...Object.keys(rooms),'banho_suite']){
         const p=(y*rect.width+x)*3, l=rgb[p+1];
         const shade=Math.min(1,Math.max(0,(l-68)/45));
         const wood=Math.min(1,Math.max(0,(rgb[p]-l-39)/18));
-        alpha[(rect.top+y)*W+x+rect.left]=Math.round(255*shade*(1-wood));
+        alpha[(rect.top+y)*W+x+rect.left]=Math.round(255*(x>468 && l>88 ? 1 : shade*(1-wood)));
       }
     }
   }

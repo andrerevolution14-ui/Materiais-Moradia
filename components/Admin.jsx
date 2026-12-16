@@ -3,6 +3,7 @@ import {useCallback,useEffect,useState} from 'react';
 import {requestLocation} from '../lib/changeRequests';
 import {SHOWN} from '../lib/scenes';
 import OriginalSample from './OriginalSample';
+import {wardrobeDescription} from '../lib/suiteWardrobe';
 const api=async(url,opt)=>{const r=await fetch(url,{cache:'no-store',...opt,headers:{'content-type':'application/json'},body:opt?.body&&JSON.stringify(opt.body)});const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(j.error||'Erro'),{status:r.status});return j;};
 const eur=n=>n==null?'—':n.toLocaleString('pt-PT',{style:'currency',currency:'EUR'});
 
@@ -19,7 +20,7 @@ export default function Admin(){
 }
 function Login({onDone,err}){
   const [pw,setPw]=useState(''),[e,setE]=useState(err),[busy,setBusy]=useState(false);
-  return <div className="login"><div className="login-art" style={{backgroundImage:'url(/pano/exterior_fachada.webp)'}}><div><small>Oliveirinha · Aveiro</small><p>Moradias T3</p></div></div>
+  return <div className="login"><div className="login-art"><div><small>Oliveirinha · Aveiro</small><p>Moradias T3</p></div></div>
     <form className="login-form" onSubmit={async ev=>{ev.preventDefault();setBusy(true);try{await api('/api/admin/login',{method:'POST',body:{password:pw}});onDone();}catch(x){setE(x.message);}setBusy(false);}}>
       <a className="mark" href="/">DOMAINE <i>XXV</i></a>
       <div><small className="eyebrow">Área do consultor</small><h1>Bem-vindo</h1><p className="muted">Crie sessões para os clientes, defina o catálogo de cada um e acompanhe os pedidos.</p></div>
@@ -31,7 +32,7 @@ function Login({onDone,err}){
 function List({sessions,onOpen,reload}){
   const [name,setName]=useState(''),[err,setErr]=useState('');
   return <><form className="box" onSubmit={async e=>{e.preventDefault();setErr('');try{const r=await api('/api/admin/sessions',{method:'POST',body:{name}});setName('');await reload();onOpen(r.slug);}catch(x){setErr(x.message);}}}>
-    <h2>Nova sessão de cliente</h2><div className="row"><input type="text" style={{flex:1,minWidth:200}} value={name} onChange={e=>setName(e.target.value)} placeholder="Nome do cliente (ex.: Bruno)"/><button className="btn" disabled={!name.trim()}>Criar</button></div><p className="err">{err}</p></form>
+    <h2>Nova sessão de cliente</h2><div className="row"><input type="text" style={{flex:1,minWidth:200}} value={name} onChange={e=>setName(e.target.value)} placeholder="Nome do cliente"/><button className="btn" disabled={!name.trim()}>Criar</button></div><p className="err">{err}</p></form>
     <div className="list">{sessions.map(s=><div className="item" key={s.slug}><div><b>{s.name}</b><div className="muted">/{s.slug} · {s.chosen} escolhas{s.openRequests?<> · <span className="pill new">{s.openRequests===1?'1 pedido novo':s.openRequests+' pedidos novos'}</span></>:null}</div></div>
       <div className="row"><button className="btn ghost" onClick={()=>navigator.clipboard?.writeText(`${location.origin}/${s.slug}`)}>Copiar link</button><button className="btn" onClick={()=>onOpen(s.slug)}>Abrir</button></div></div>)}{!sessions.length&&<p className="muted">Ainda não há sessões.</p>}</div></>;
 }
@@ -44,10 +45,23 @@ function Detail({slug}){
   const toggle=async(product,on)=>{await api(`/api/admin/sessions/${slug}`,{method:'PATCH',body:{allow:{room:cur.id,product,on}}});load();};
   return <><div className="row" style={{justifyContent:'space-between'}}><div><h2 style={{margin:0,fontFamily:'var(--serif)',fontWeight:400}}>{d.name}</h2><p className="muted" style={{margin:'4px 0 0'}}>{typeof location!=='undefined'&&location.origin}/{slug}</p></div>
     <button className="btn ghost" onClick={async()=>{if(confirm('Apagar esta sessão e os seus pedidos?')){await api(`/api/admin/sessions/${slug}`,{method:'DELETE'});location.reload();}}}>Apagar</button></div>
+    <details className="box" style={{marginTop:16}}>
+      <summary style={{cursor:'pointer'}}>Histórico de escolhas</summary>
+      {!!d.archived?.length&&<><h3>Registos de opções anteriores</h3>
+        {d.archived.map((item,i)=><p key={i}>{item.room} · {item.label} — {item.title}</p>)}</>}
+      <p className="muted">{d.history?.length?'Últimas alterações confirmadas, até 250 registos. Horas de Lisboa.':'Ainda não há alterações registadas desde a ativação do histórico.'}</p>
+      {d.history?.map((row,i)=><article key={i} style={{padding:'12px 0',borderTop:'1px solid var(--line)'}}>
+        <small className="muted">{new Date(row.at).toLocaleString('pt-PT',{timeZone:'Europe/Lisbon'})}</small>
+        <div><b>{row.room} · {row.part}</b></div>
+        <div>{row.before} → {row.after}</div>
+      </article>)}
+    </details>
     <ClientRequests data={d} reload={load}/>
     <div className="tabs" style={{margin:'20px 0'}}>{d.rooms.map(r=><button key={r.id} aria-pressed={r.id===cur.id} onClick={()=>setRoom(r.id)}>{r.label}</button>)}</div>
     <p className="muted">Catálogo do cliente: ative os materiais que ele pode ver. Os preços só aparecem aqui. Os materiais acima do plafond unitário aparecem marcados (extra de obra).</p>
-    {cur.groups.map(g=><section className="group" key={g.part}><h3>{g.label}<small>selecionado: {g.products.find(p=>p.id===(cur.selection[g.part]||'').split('#')[0])?.title||g.previousProduct?.title||'—'}{(cur.selection[g.part]||'').includes('#')?` #${cur.selection[g.part].split('#')[1]}`:''}</small></h3><div className="grid">{g.products.map(p=>
+    {cur.groups.map(g=><section className="group" key={g.part}><h3>{g.label}<small>selecionado: {g.part==='wardrobe' ? wardrobeDescription(cur.selection[g.part]) || '—' :
+      <>{g.products.find(p=>p.id===(cur.selection[g.part]||'').split('#')[0])?.title||g.previousProduct?.title||'—'}{(cur.selection[g.part]||'').includes('#')?` #${cur.selection[g.part].split('#')[1]}`:''}</>}</small></h3><div className="grid">{g.products.map(p=>
+      p.swatch ? <div className="card" key={p.id}><img src={p.thumb} alt="" loading="lazy"/><span><b>{p.title}</b><small>Cor da porta</small></span></div> :
       p.sample ? <div className="card" key={p.id}><OriginalSample sample={p.sample}/><span><b>{p.title}</b><small>Original da visita</small></span></div> :
       <button key={p.id} className={`card${p.allowed?'':' off'}`} aria-pressed={p.allowed} onClick={()=>toggle(p.id,!p.allowed)}>{p.thumb&&<img src={p.thumb} alt="" loading="lazy"/>}
         <span><b>{p.title}</b><small>{p.brand} · {eur(p.price)}/{p.unit}</small>{p.limit!=null&&<small style={{display:'block',color:p.delta>0?'#b3261e':'var(--muted)'}}>plafond {eur(p.limit)}{p.delta>0?` · +${eur(p.delta)}`:''}</small>}{p.extra&&<em className="tag">acima do plafond</em>}{!p.available&&<em className="tag">indisponível</em>}</span></button>)}</div></section>)}</>;

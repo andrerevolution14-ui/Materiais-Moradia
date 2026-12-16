@@ -205,8 +205,8 @@
     },
     {
       "id": "wc-comum",
-      "label": "WC comum",
-      "title": "Casa de banho comum",
+      "label": "WC principal",
+      "title": "Casa de banho principal",
       "subtitle": "Escolha as superfícies, os tons e os detalhes.",
       "budget": [
         [

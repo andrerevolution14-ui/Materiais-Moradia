@@ -13,7 +13,7 @@ const focal=H/Math.PI;
 // back left, back right, front left and front right on the top surface,
 // then the two ends of the bottom of the visible front fascia in pixels.
 // The right ends are extrapolated behind the toilet.
-const profiles={
+export const profiles={
   'base-sanitana':{
     name:'julia',rise:.045,
     corners:[[163,286],[1355,187],[146,710],[1675,550]],
@@ -50,7 +50,7 @@ function plane([a,b,c,d]){
   };
 }
 
-async function texture(model){
+export async function texture(model){
   const filename='scripts/variants/banho-suite/base-duche/'+model.name+'-instalada.png';
   const {data,info}=await sharp(filename).removeAlpha().raw().toBuffer({resolveWithObject:true});
   if(info.width!==1672||info.height!==941)throw Error('Enquadramento incorreto: '+filename);

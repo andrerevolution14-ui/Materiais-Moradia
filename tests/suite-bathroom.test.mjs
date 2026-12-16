@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {wetTiles,extraBowls} from '../lib/materials.js';
 import sharp from 'sharp';
 import {geometry,matte} from '../scripts/banho-suite-outline.mjs';
 import {basinModels, bathroomLayers, bathroomParts, bathroomPatch, bathroomPoint, bathroomRect, showerModels, screenPreview} from '../lib/suiteBathroom.js';
@@ -62,7 +63,7 @@ test('WC da suíte · fotografia inicial, escolhas independentes e tampo da sani
 
 test('WC da suíte · as cubas usam a parede escolhida e respeitam a torneira e o móvel ao desmarcar', () => {
   const walls=Object.keys(ceramics['wall-tile'].images);
-  const options={...scope.options,'wall-tile':walls};
+  const options={...scope.options,'wall-tile':walls,basin:[...Object.keys(extraBowls),...scope.options.basin]};
   assert.deepEqual(Object.keys(basinModels).sort(),[...options.basin].sort());
   for(const wall of [null,...walls])for(const tap of [null,...options['basin-tap']]){
     const vanity='movel-avoreli-verde';
@@ -73,6 +74,7 @@ test('WC da suíte · as cubas usam a parede escolhida e respeitam a torneira e 
         ['bath-furniture',vanity],['basin-back',wall||'original'],
         ...(basinModels[id].inset
           ? [['basin',id],['basin-deck-tap',tap||'torneira-hao-preta']]
+          : extraBowls[id] ? [['basin-deck-tap',tap==='torneira-hao'?tap:'torneira-hao-preta'],['basin',id]]
           : [['basin-mixer',!tap||tap==='torneira-hao-preta'?'preto':'cromado'],['basin',id]]),
       ]);
     }
@@ -111,6 +113,11 @@ test('WC da suíte · as duas Studio ampliadas coincidem no aro e assentam no ta
     if(m.inset){
       assert.equal(m.diameter,undefined);
       assert.equal(a(3375,1715),0,id+' sem aro saliente');
+      continue;
+    }
+    if(m.shape){
+      assert.equal(a(3360,1780),255,id+' aro');
+      assert.equal(a(3360,1695),0,id+' espaço para a torneira');
       continue;
     }
     const studio=id!=='lavatorio-sanitana';
@@ -236,7 +243,7 @@ test('WC da suíte · a sombra deixa ver o revestimento e termina dentro do reco
   }
 });
 
-test('WC da suíte · juntas de 60 cm e sombras mantêm-se ao trocar de cerâmica', async () => {
+test('WC da suíte · juntas à escala e sombras ao trocar de cerâmica', async () => {
   const f=2880/Math.PI, near=.1259;
   for(const part of ['floor-wet','wall-tile']){
     const flat=part==='floor-wet';
@@ -245,11 +252,11 @@ test('WC da suíte · juntas de 60 cm e sombras mantêm-se ao trocar de cerâmic
       const g=await sharp(path).extractChannel(1).raw().toBuffer();
       // Average along a projected joint to distinguish it from local grain.
       const start=flat?2320:2440;
-      for(const line of flat?[1,2,3]:[2,3,4]){
+      for(const line of flat?(wetTiles[id].h===.9?[1,2,3]:[1,2]):[1,2]){
         let edge=0,field=0;
         for(let x=start;x<start+46;x++){
           const cos=Math.cos((x+.5-2880)/f+.547);
-          const slope=flat ? 1.5*cos/(.6*line-near) : (1.5-.6*line)*cos/2.97;
+          const slope=flat ? 1.5*cos/(wetTiles[id].h*line-near) : (1.5-1.2*line)*cos/2.97;
           const p=5760*Math.floor(1440+f*Math.atan(slope))+x;
           edge+=g[p];
           field+=(g[p-4*5760]+g[p+4*5760])/2;

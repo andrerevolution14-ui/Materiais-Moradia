@@ -54,25 +54,29 @@ test('the 360° wall coverage protects the room, the mirror light and the floor'
 
 // Check the real WebPs across the wall behind the WC. Measure darkness of
 // the joint relative to both sides to remain independent of colour and grain.
-test('all rendered wall finishes have 60 cm squares at matching world coordinates',async()=>{
+test('all rendered wall finishes have 120 cm squares at matching world coordinates',async()=>{
   for(const [id,path] of Object.entries(wall.images)){
     const {info,data}=await sharp(asset(path.replace('/pano/','pano/hd/'))).greyscale().raw().toBuffer({resolveWithObject:true});
     assert.deepEqual([info.width,info.height],[5760,2880]);
-    const sample=(along,height)=>{
-      const v=along-.07799375, u=-1.482;
+    const sample=(along,height,side=false)=>{
+      const v=side?-.07799375:along-.07799375, u=side?along-.73481947:-1.482;
       const x=Math.floor(2880+Math.atan2(5*u+12*v,-12*u+5*v)*2880/Math.PI);
       const y=Math.floor(1440+Math.atan2(1.5-height,Math.hypot(u,v))*2880/Math.PI);
       return data[x+y*5760];
     };
-    const contrast=(vertical,pos)=>{
+    const contrast=(vertical,pos,side=false)=>{
       let sum=0;
       for(let i=0;i<130;i++){
-        const at=d=>vertical ? sample(pos+d,.77+.38*i/130):sample(.55+.35*i/130,pos+d);
+        const at=d=>vertical ? sample(pos+d,1.28+.47*i/130,side):sample(.55+.35*i/130,pos+d);
         sum+=(at(-.009)+at(.009)+at(.014)+at(-.014))/4-(at(-.0005)+at(0)+at(.0005))/3;
       }
       return sum/130;
     };
-    assert.ok(contrast(true,.6)>6 && contrast(false,.6)>6 && contrast(false,1.2)>6,id+' 60 cm joints');
+    const min=6;
+    const sign=id==='parede-marquina'?-1:1;
+    assert.ok(sign*contrast(false,1.2)>min,id+' 120 cm horizontal');
+    assert.ok(sign*contrast(true,0,true)>2,id+' 120 cm vertical '+contrast(true,0,true));
+    assert.ok(Math.abs(contrast(false,.6))<6,id+' obsolete 60 cm joint');
     assert.ok(Math.abs(contrast(false,.9))<6,id+' extra 30 cm joint');
   }
 });
