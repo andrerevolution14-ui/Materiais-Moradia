@@ -5,8 +5,8 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {sqliteStore} from '../lib/server/localDatabase.js';
 import {slugify} from '../lib/server/http.js';
-import {sessionPath} from '../lib/visit.js';
-import {viewFor,defaultAllowed} from '../lib/catalog.server.js';
+import {sessionPath,renderSelection} from '../lib/visit.js';
+import {viewFor,defaultAllowed,selectionCount} from '../lib/catalog.server.js';
 
 test('O endereço digitado pelo cliente coincide com o criado pelo consultor',()=>{
   for(const name of ['Inês','Ângelo','MÁRÍO'])assert.equal(sessionPath(name),'/'+slugify(name));
@@ -42,16 +42,18 @@ test('As escolhas e o histórico pertencem só ao cliente, incluindo após reabr
 
 test('O catálogo novo conserva os registos anteriores e só o consultor vê notas internas',()=>{
   const s={slug:'a',name:'A',notes:'Privado',allowed:defaultAllowed(),
-    selections:{cozinha:{'floor-wet':'urban-bege-60'},sala:{'floor-dry':'floor-lagos'}}};
+    selections:{cozinha:{'floor-wet':'urban-bege-60'},sala:{'floor-dry':'floor-lagos','wall-paint':'paint-sage'}}};
   const copy=structuredClone(s);
   const data=viewFor(s);
   assert.ok(!('notes' in data));
   assert.equal(viewFor(s,{admin:true}).notes,s.notes);
   assert.equal(data.archived.length,1);
+  assert.equal(selectionCount(s),2);
   const sala=data.rooms.find(r=>r.id==='sala');
   const floor=sala.groups.find(g=>g.part==='floor-dry');
   assert.equal(sala.selection['floor-dry'],'floor-lagos');
   assert.equal(floor.previousProduct?.id,'floor-lagos');
+  assert.equal(renderSelection(sala,'floor-dry',{}),null);
   assert.ok(!floor.products.some(p=>p.id==='floor-lagos'));
   assert.deepEqual(copy,s);
 });

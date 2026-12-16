@@ -45,7 +45,7 @@ export default function SelectionSummary({data,products,pending,index,navigate,s
       <button className="x" onClick={onClose} aria-label="Fechar resumo">×</button>
     </div>
     <div className="summary-bar">
-      <span role="status">{count} de {all.length} elementos escolhidos</span>
+      <span role="status">{count} de {all.length} elementos escolhidos{!!data.archived?.length && ' · '+data.archived.length+' anteriores'}</span>
       {!!changes && <button aria-pressed={filtered} onClick={()=>setOnlyDrafts(!filtered)}>
         {filtered ? 'Mostrar todos' : changes+' por guardar'}</button>}
     </div>
