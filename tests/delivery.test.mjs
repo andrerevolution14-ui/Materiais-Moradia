@@ -4,8 +4,8 @@ import {mkdtempSync,readFileSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {sqliteStore} from '../lib/server/localDatabase.js';
-import {slugify} from '../lib/server/http.js';
-import {sessionPath,renderSelection} from '../lib/visit.js';
+import {slugify,sessionSlug} from '../lib/server/http.js';
+import {sessionPath,renderSelection,draftScope} from '../lib/visit.js';
 import {viewFor,defaultAllowed,selectionCount} from '../lib/catalog.server.js';
 
 test('O endereço digitado pelo cliente coincide com o criado pelo consultor',()=>{
@@ -65,4 +65,47 @@ test('A identidade da aplicação inclui os ícones de instalação e o favicon'
     assert.equal(png.readUInt32BE(16)+'x'+png.readUInt32BE(20),sizes);
   }
   assert.equal(readFileSync('public/favicon.ico').readUInt16LE(4),4);
+});
+
+test('Nomes, links copiados e acentos decompostos identificam a mesma sessão',()=>{
+  for(const name of ['André','Bento','Mário','Ângela']){
+    const slug=slugify(name);
+    for(const input of [name.toUpperCase(),name.toLowerCase(),name.normalize('NFD'),encodeURIComponent(name),name.split('').join(' ')]){
+      assert.equal(sessionSlug(input),slug);
+      assert.equal(sessionPath('  '+input+'  '),'/'+slug);
+      assert.equal(sessionPath('https://example.test/'+input+'/#cozinha'),'/'+slug);
+    }
+  }
+  for(const bad of ['%','%2Fnome','ÁDMIN','A P I','outra%2Fsessao','../foo','a?b','ab#cd','%00'])
+    assert.equal(sessionSlug(bad),null);
+});
+
+test('A reposição é individual, conserva o histórico e impede gravações de separadores anteriores',t=>{
+  const sqlite=process.getBuiltinModule?.('node:sqlite');
+  if(!sqlite)return t.skip('SQLite requer Node 22.13+');
+  const dir=mkdtempSync(join(tmpdir(),'reset-')),file=process.env.DATA_FILE;
+  process.env.DATA_FILE=join(dir,'local.json');
+  t.after(()=>{
+    if(file===undefined)delete process.env.DATA_FILE; else process.env.DATA_FILE=file;
+    rmSync(dir,{recursive:true,force:true});
+  });
+  const db=sqliteStore(sqlite.DatabaseSync);
+  const a=db.createSession({name:'A',slug:'a',notes:'interno',allowed:defaultAllowed(),
+    selections:{cozinha:{'floor-wet':'urban-bege-60'},sala:{'floor-dry':'floor-lagos'}}});
+  const b=db.createSession({name:'B',slug:'b',allowed:{},selections:{suite:{porta:'natural'}}});
+  const next=db.resetSelections('a',a.generation);
+  assert.notEqual(draftScope('a',next.generation),draftScope('a',a.generation));
+  assert.notEqual(draftScope('a',next.generation),draftScope('a'));
+  assert.equal(next.notes,a.notes);
+  assert.deepEqual(next.allowed,a.allowed);
+  assert.deepEqual(next.selections,{});
+  assert.equal(viewFor(next).archived.length,0);
+  assert.ok(viewFor(next).rooms.every(room=>Object.keys(room.selection).length===0));
+  assert.equal(db.listSelectionHistory('a').length,2);
+  assert.ok(db.listSelectionHistory('a').every(row=>row.before&&row.after===null));
+  assert.equal(db.setSelection('a','sala','floor-dry','antigo',a.generation),null);
+  assert.equal(db.resetSelections('a',a.generation),null);
+  assert.ok(db.setSelection('a','sala','floor-dry','novo',next.generation));
+  assert.deepEqual(db.getSession('b'),b);
+  assert.equal(db.listSelectionHistory('b').length,0);
 });

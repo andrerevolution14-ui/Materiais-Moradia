@@ -7,7 +7,7 @@ import {viewFor} from '../lib/views';
 import Pano from './Pano';
 import SelectionSummary from './SelectionSummary';
 import OriginalSample from './OriginalSample';
-import {selectionKey as pkey, selected, renderSelection, withDraft, restoreDrafts, visitIndex, viewProgress} from '../lib/visit';
+import {selectionKey as pkey, draftScope, selected, renderSelection, withDraft, restoreDrafts, visitIndex, viewProgress} from '../lib/visit';
 import RoomRequests,{RequestShortcut} from './RoomRequests';
 import {SHOWN, isShown, sceneById, FLOOR_ORDER, panoUrl, thumbUrl, maskUrl} from '../lib/scenes';
 import MASKS from '../data/masks.json';
@@ -25,7 +25,7 @@ import {mainBathGroups,mainBathLayers,mainBathPoint} from '../lib/mainBathroom';
 import {compose, composeHD, hdSupported, maskFocus, maskPoint} from '../lib/panoCompose';
 import {productColor} from '../lib/colors';
 import {vanityModels, vanityPreview, wcAnchor, wcLayers, wcParts} from '../lib/wcSocial';
-import {originalWardrobe,flushWardrobe, suiteWardrobeLayer, wardrobeAim, wardrobeModels, wardrobePoint, wardrobePreview, builtInWardrobe, wardrobeChoice, wardrobeDescription} from '../lib/suiteWardrobe';
+import {flushWardrobe, suiteWardrobeLayer, wardrobeAim, wardrobeModels, wardrobePoint, wardrobePreview, builtInWardrobe, wardrobeChoice, wardrobeDescription} from '../lib/suiteWardrobe';
 const Casa3D = dynamic(() => import('./Casa3D'), {ssr: false});
 
 const baseId = id => id && id.split('#')[0];
@@ -165,8 +165,10 @@ export default function SessionApp({slug, requestScene}) {
   const [aim, setAim] = useState(null), [original, setOriginal] = useState(false), [clean, setClean] = useState(false);
   const [pending, setPending] = useState({}), [registering, setRegistering] = useState(null);
   const saving = useRef(false);
-  const draftKey = 'domaine:acabamentos:' + slug;
-  const canvasRef = useRef(null), hdRef = useRef(null), hdScene = useRef(null), [hd, setHd] = useState(false), [sharpOn, setSharpOn] = useState(null);
+  const scopeKey = draftScope(slug,data?.generation);
+  const draftKey = 'domaine:acabamentos:' + scopeKey;
+  const canvasRef = useRef(null), [hd, setHd] = useState(null);
+  const [painted,setPainted]=useState(0);
   const compositionQueue = useRef(Promise.resolve());
   useEffect(() => setHd(hdSupported()), []);
 
@@ -180,13 +182,14 @@ export default function SessionApp({slug, requestScene}) {
       if (!r.ok) { setError(j.error || 'Sessão não encontrada.'); return; }
       if (j.slug !== slug) { setError('O endereço não corresponde à sessão recebida.'); return; }
       let raw;
-      try { raw = JSON.parse(sessionStorage.getItem(draftKey) ?? localStorage.getItem(draftKey)); } catch {}
+      const key='domaine:acabamentos:'+draftScope(slug,j.generation);
+      try { raw = JSON.parse(sessionStorage.getItem(key) ?? localStorage.getItem(key)); } catch {}
       setPending(restoreDrafts(j.rooms,raw));
       setData(j);
     }
     load().catch(() => { if (!controller.signal.aborted) setError('Não foi possível carregar a sessão.'); });
     return () => controller.abort();
-  }, [slug, draftKey, reload]);
+  }, [slug, reload]);
   useEffect(() => {
     if (data?.slug !== slug) return;
     // The per-tab copy protects in-progress comparisons. A second copy
@@ -212,7 +215,7 @@ export default function SessionApp({slug, requestScene}) {
   useEffect(() => {
     const on = () => navigate(location.hash.slice(1));
     const restore = event => {
-      if (event.persisted) navigate(SHOWN[0].id);
+      if (event.persisted) location.reload();
     };
     addEventListener('hashchange', on);
     addEventListener('pageshow', restore);
@@ -290,7 +293,7 @@ export default function SessionApp({slug, requestScene}) {
     const vl = [];
     if (suite) {
       const choice=shownSel(scene.room,'wardrobe');
-      const layer=!original && suiteWardrobeLayer(choice || wardrobeChoice(originalWardrobe,true));
+      const layer=!original && suiteWardrobeLayer(choice);
       if (layer) vl.push(layer);
     }
     if (V) for (const [part, spec] of Object.entries(V.parts)) {
@@ -340,12 +343,7 @@ export default function SessionApp({slug, requestScene}) {
       // finish is no longer offered in the picker.
       'wall-tile': Object.keys(IAV[sceneId]['wall-tile'].images),
     }));
-    if (doorView) vl.push(...suiteDoorLayers(sceneId, (room,part)=>{
-      const choice=effective(room,part);
-      if(original || room!=='suite' || choice)return choice;
-      if(part==='door-handle')return 'puxador-sara-preto';
-      if(part==='interior-door')return 'porta-lisa-carvalho';
-    }, {
+    if (doorView) vl.push(...suiteDoorLayers(sceneId, effective, {
       'interior-door':doorPalette,
       'door-handle':scope.options['door-handle'],
     }));
@@ -355,33 +353,36 @@ export default function SessionApp({slug, requestScene}) {
   /* Retain the current image until a complete replacement is ready. Canceled selections never publish.
      A single queue also prevents several large decodes/compositions competing on mobile. */
   useEffect(() => {
-    if (!key) return;
+    if (!key || hd===null) return;
     let live = true;
-    canvasRef.current ||= document.createElement('canvas'); hdRef.current ||= document.createElement('canvas');
-    const show = (c, sharp = false) => {
-      if (!live || !c) return false;
-      if (sharp) { hdScene.current = sceneId; setSharpOn(sceneId); }
-      setFrame(f => ({scene:sceneId,canvas:c,v:f.v+1})); return true;
+    canvasRef.current ||= document.createElement('canvas');
+    const show = (canvas,width) => {
+      if (!live || !canvas) return false;
+      setFrame(f => ({scene:sceneId,canvas,width,v:f.v+1}));
+      return true;
     };
     setBusy(true); setRenderError('');
     compositionQueue.current = compositionQueue.current.catch(() => {}).then(async () => {
       if (!live) return;
+      const url=panoUrl(sceneId);
       try {
-        const sameHD = hd && hdScene.current === sceneId;
-        if (!sameHD) {
-          hdScene.current = null; setSharpOn(null);
-          const preview = await compose(panoUrl(sceneId), layers, canvasRef.current, () => live);
-          if (!show(preview)) { if (live) throw new Error('Não foi possível carregar esta vista.'); return; }
-        }
-        if (hd && live) {
-          const detailed = await composeHD(panoUrl(sceneId), layers, hdRef.current, () => live, hd);
-          if (!show(detailed, true) && live) {
-            // The chosen material still has to appear if its HD source is unavailable.
-            if (sameHD) show(await compose(panoUrl(sceneId), layers, canvasRef.current, () => live));
-            hdScene.current = null; setSharpOn(null);
-            setRenderError('A imagem de alta resolução não carregou. Tente novamente.');
+        // Request the best supported texture first. Never publish a low-resolution
+        // frame while a higher quality render is being prepared.
+        for (const width of [5760,4096,2048].filter(n=>n<=hd)) {
+          try {
+            const image=await composeHD(url,layers,canvasRef.current,()=>live,width);
+            if(!live || show(image,width))return;
+            break; // Missing source. Retrying the same URL at another size cannot help.
+          } catch (error) {
+            if(!live)return;
+            if(error instanceof Error && error.message.startsWith('Não foi possível'))break;
           }
         }
+        if(!live)return;
+        const fallback=await compose(url,layers,canvasRef.current,()=>live);
+        if(!live)return;
+        if(!show(fallback,0))throw new Error('Não foi possível carregar esta vista.');
+        if(hd)setRenderError('A imagem de alta resolução não carregou. Tente novamente.');
       } catch (e) {
         if (live) setRenderError(e.message || 'Não foi possível atualizar o material.');
       } finally { if (live) setBusy(false); }
@@ -453,7 +454,7 @@ export default function SessionApp({slug, requestScene}) {
     if (saving.current) return;
     const current=shownSel(rid,part);
     const next=rid==='suite' && part==='wardrobe'
-      ? wardrobeChoice(product,installation ?? (!current || builtInWardrobe(current))) : product;
+      ? wardrobeChoice(product,installation ?? builtInWardrobe(current)) : product;
     const id = !original && installation===undefined && (part==='wardrobe' ? current : baseId(current))===next ? null : next;
     setPending(p => withDraft(p,roomOf(rid),part,id));
     setOriginal(false); setMsg('');
@@ -475,7 +476,7 @@ export default function SessionApp({slug, requestScene}) {
         setRegistering(key);
         const res = await fetch('/api/s/' + slug + '/selection', {
           method:'PUT', headers:{'content-type':'application/json'},
-          body:JSON.stringify({room,part,product}), signal:AbortSignal.timeout(20000)
+          body:JSON.stringify({room,part,product,generation:data.generation}), signal:AbortSignal.timeout(20000)
         });
         const j = await res.json();
         if (!res.ok || j.slug !== slug || !j.selections || (j.selections[room]?.[part] || null) !== product) {
@@ -520,7 +521,7 @@ export default function SessionApp({slug, requestScene}) {
   function keepOriginal() {
     if (!canKeepOriginal || saving.current) return;
     const {rid,g} = openGroupInfo;
-    const value=g.part==='wardrobe'?wardrobeChoice(g.originalId,true):g.originalId;
+    const value=g.originalId;
     const changes = withDraft(pending,roomOf(rid),g.part,value);
     setPending(changes);
     register([currentKey], changes);
@@ -546,15 +547,16 @@ export default function SessionApp({slug, requestScene}) {
   }
 
   if (error) return <Center><h1>Sessão indisponível</h1><p>{error}</p><button className="btn" onClick={()=>{setError('');setReload(v=>v+1);}}>Tentar novamente</button></Center>;
-  if (!data) return <Center><div className="spinner"/></Center>;
+  if (!data) return <VisitLoader/>;
   const drafts = Object.keys(pending);
   const position = SHOWN.indexOf(scene);
   const stepView = offset => navigate(SHOWN[(position + offset + SHOWN.length) % SHOWN.length].id);
-  const canCompare = original || suite || groups.some(({g,rid,anchor,mask,finish}) =>
+  const canCompare = original || groups.some(({g,rid,anchor,mask,finish}) =>
     (anchor || mask || finish) && effective(rid,g.part));
   const chosenCount = data.rooms.reduce((n,r) =>
     n + r.groups.filter(g=>r.selection[g.part]).length,data.archived?.length || 0);
-  const loadingScene = frame.scene !== sceneId;
+  const changingRoom = frame.scene !== sceneId;
+  const loadingScene = changingRoom || painted===0;
   const showPoints = !clean && !original && !loadingScene && (!panel || panel === 'materiais');
   const masked = new Set((MASKS[sceneId] || []).filter(k => !k.includes('/') || k.startsWith(scene.room + '/')).map(k => k.split('/').pop()));
 
@@ -563,9 +565,9 @@ export default function SessionApp({slug, requestScene}) {
     return rgb ? 'rgb(' + rgb.join(',') + ')' : colors[sel];
   };
   return <div className="experience" data-scene={sceneId} data-full-bath={(ensuite || principal) || undefined} data-clean={clean || undefined} data-panel={panel || undefined} data-original={original || undefined} data-compare={compare || undefined} data-kitchen-detail={editingKitchenDoor ? 'door' : editingKitchenWall ? 'wall' : editingKitchenWorktop ? 'worktop' : undefined} data-wardrobe={editingWardrobe || undefined} data-suite-door={activeDoor ? open : undefined}>
-    <Pano source={loadingScene ? null : frame.canvas} version={frame.v} view={initialView}
+    <Pano source={changingRoom ? null : frame.canvas} version={frame.v} onPaint={setPainted} view={initialView}
       target={!clean && aim?.scene === sceneId && panel === 'materiais' && open ? aim : null}
-      minFov={sharpOn === sceneId ? 68 : 80} insetPanel={panel !== null}
+      minFov={frame.width && !changingRoom ? 68 : 80} insetPanel={panel !== null}
       exportName={clean && !busy && !loadingScene && !renderError ? 'Domaine-XXV-'+sceneId+'-'+(original?'original':'selecao') : null}
       hotspots={showPoints && !panel ? scene.hotspots.filter(h => isShown(h.target)) : []}
       points={showPoints ? points.map(p => {
@@ -573,9 +575,9 @@ export default function SessionApp({slug, requestScene}) {
         return {...p,active:open===p.key && !!panel,color:sel ? swatch(baseId(sel),x.finish) : null};
       }) : []}
       onPoint={openGroup} onHotspot={navigate} labelFor={label}/>
-    {loadingScene && <div className="veil">{!renderError && <div className="spinner"/>}</div>}
+    {loadingScene && !renderError && <VisitLoader/>}
     <div className="render-feedback" role="status" aria-live="polite">
-      {renderError ? <><span>{renderError}</span><button onClick={() => setRetry(n => n + 1)}>Tentar novamente</button></> : busy ? <span>A preparar o acabamento…</span> : null}
+      {renderError ? <><span>{renderError}</span><button onClick={() => setRetry(n => n + 1)}>Tentar novamente</button></> : busy && !loadingScene ? <span>A preparar o acabamento…</span> : null}
     </div>
 
     <header className="topbar">
@@ -624,7 +626,7 @@ export default function SessionApp({slug, requestScene}) {
           const previousOnly = chosen && chosen.id===g.previousProduct?.id;
           const isOpen = open === key, shown = compare || door || lever || !!finish || elParts.has(g.part) || masked.has(g.part) || !!V || rid !== scene.room;
           const model = wardrobe && chosen && wardrobeModels[chosen.id];
-          const fitted = wardrobe && (!sel || builtInWardrobe(sel));
+          const fitted = wardrobe && builtInWardrobe(sel);
           const firstSample = wardrobe && initial ? {src:wardrobePreview(initial.id,fitted)} : initial?.sample;
           return <section key={key} className={'group' + (isOpen ? ' open' : '')}>
             <button className="group-head" onClick={() => isOpen ? setOpen(null) : openGroup(key)} aria-expanded={isOpen}>
@@ -785,7 +787,7 @@ export default function SessionApp({slug, requestScene}) {
     {panel === 'resumo' && <SelectionSummary data={data} products={products} pending={pending} index={index} navigate={navigate}
       onContinue={next?advance:()=>setPanel('modelo')} nextLabel={next?nextLabel:'Ver em 3D'} error={msg} saving={!!registering} save={()=>register(drafts)} revert={revert}
       onClose={()=>setPanel(null)}/>}
-    <RoomRequests key={slug} data={data} slug={slug} scene={scene} panel={panel}
+    <RoomRequests key={scopeKey} scopeKey={scopeKey} data={data} slug={slug} scene={scene} panel={panel}
       onOpen={()=>setPanel('pedidos')} onClose={()=>setPanel(null)}
       onSent={request=>setData(d=>({...d,requests:[request,...d.requests.filter(r=>r.id!==request.id)]}))}/>
     {panel === 'modelo' && <div className="sheet model-sheet">
@@ -816,6 +818,15 @@ export default function SessionApp({slug, requestScene}) {
   </div>;
 }
 
+function VisitLoader(){
+  return <div className="visit-loading" role="status" aria-live="polite">
+    <div><span className="mark">DOMAINE <i>XXV</i></span>
+      <span className="loading-track" aria-hidden="true"/>
+      <span>A preparar a visita 360°</span>
+    </div>
+  </div>;
+}
+
 function Center({children}) { return <div className="center">{children}</div>; }
 
 function Model({data, colors, pending, roomId, index, navigate, products}) {
@@ -824,7 +835,7 @@ function Model({data, colors, pending, roomId, index, navigate, products}) {
   const finishes=useMemo(()=>{
     const result={};
     for(const r of data.rooms)for(const {part} of r.groups){
-      const id=baseId(selected(r,part,pending));
+      const id=baseId(renderSelection(r,part,pending));
       const finish=modelFinish(part,id,colors[id]);
       if(finish)result[pkey(r.id,part)]=finish;
     }
@@ -843,7 +854,7 @@ function Model({data, colors, pending, roomId, index, navigate, products}) {
       </select>
       {view && <button onClick={()=>navigate(view.id)}>Explorar em 360° ↗</button>}
     </div>
-    <div className="model"><Casa3D finishes={finishes} fittedWardrobe={!!suite && (!wardrobe||builtInWardrobe(wardrobe))}
+    <div className="model"><Casa3D finishes={finishes} fittedWardrobe={!!suite && builtInWardrobe(wardrobe)}
       detailRoom={room} cutY={room==='wc-servico'?142:room==='sotao'?785:camera.cut} focus={camera}/></div>
     <p className="muted">O modelo aproxima os acabamentos nas superfícies disponíveis. Abre a vista 360° para confirmar cada peça e o respetivo formato.</p>
     <div className="model-choices">{items.map(([key,{view,group}])=>{

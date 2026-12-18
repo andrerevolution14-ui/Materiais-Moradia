@@ -78,7 +78,9 @@ Em desenvolvimento com Node 22.13+ e sem ligação a PostgreSQL, a primeira aber
 
 A cozinha abre numa vista ampla (118°), com o catálogo fechado. Os círculos abrem cada material, incluindo os puxadores; «Vista geral» repõe a orientação e o afastamento inicial. Os acabamentos só mudam ao clicar. «Registar» mantém o funcionamento existente de guardar a escolha para a divisão.
 
-O visualizador usa as imagens de 5760 × 2880 existentes no repositório, com composição a 4096 × 2048 em dispositivos tácteis ou com menos memória e adaptação ao limite da GPU. As camadas fotográficas funcionam sem `Canvas.filter`. A pré-visualização pequena só é usada na entrada; as trocas seguintes conservam a imagem atual até o novo acabamento estar pronto. O carregamento deixou de antecipar panoramas vizinhos. As imagens descodificadas e máscaras têm caches limitadas e as composições são sequenciais/canceláveis.
+O visualizador pede primeiro o panorama HD da divisão atual, com até 5760 × 2880 píxeis. A resolução adapta-se à memória e aos limites gráficos. A barra de entrada desaparece depois do primeiro desenho em 360°. Uma imagem mais pequena serve de recurso em caso de falha. A troca de acabamentos conserva a imagem anterior até à conclusão do novo render.
+
+O campo de entrada e os endereços aceitam maiúsculas, acentos e espaços. No painel do consultor, «Repor materiais originais» limpa as escolhas de uma única sessão e conserva o histórico, os pedidos e as notas. Os rascunhos antigos ficam separados das novas escolhas. Um separador aberto antes da reposição precisa de ser atualizado antes de voltar a guardar.
 
 Verificação: `npm test` cobre limites de memória, dispositivos 4K, máscaras de puxadores, composição sem `Canvas.filter`, mudanças canceladas e recuperação de um acabamento em falta. `npm run build` verifica a compilação de produção.
 

@@ -17,10 +17,11 @@ const ids=(await json('scope')).options.wardrobe;
 
 const all=[originalWardrobe,...ids];
 
-test('the preview defaults to plaster and freestanding choices omit it',async()=>{
+test('the untouched suite shows the original oak wardrobe until a fitted option is chosen',async()=>{
   const initial=originalOption('suite','wardrobe');
   assert.equal(initial.id,originalWardrobe);
-  assert.equal(initial.sample.src,wardrobePreview(originalWardrobe,true));
+  assert.equal(initial.sample.src,wardrobePreview(originalWardrobe,false));
+  assert.ok((await readFile('public'+initial.sample.src)).length);
   for (const product of [null,undefined,'unknown',originalWardrobe])
     assert.equal(suiteWardrobeLayer(product),null);
   assert.deepEqual(ids,Object.keys(wardrobeModels));

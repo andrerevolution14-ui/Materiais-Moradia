@@ -7,8 +7,15 @@
 .view-photo>div{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:12px}
 .view-photo button{font-size:13px;min-height:44px}
 .view-photo .btn{text-decoration:none;letter-spacing:.05em;padding:0 12px}
-.experience .veil{z-index:2;background:#1715109c;pointer-events:auto}
-.experience .veil + .render-feedback{z-index:3}
+.visit-loading{position:fixed;inset:0;display:grid;place-items:center;z-index:60;background:#201e1c;color:#faf6ed}
+.visit-loading>div{display:grid;justify-items:center;gap:14px}
+.visit-loading .mark{display:flex;align-items:center;gap:6px;line-height:1.2}
+.visit-loading>div>span:last-child{font-size:12px;letter-spacing:.035em;color:#d9d4cd}
+.loading-track{height:2px;width:144px;background:#ffffff24;overflow:hidden;border-radius:4px}
+.loading-track::after{content:'';display:block;width:52%;height:100%;background:#dfbd8e;animation:loading-stroke 1.15s ease-in-out infinite alternate}
+@keyframes loading-stroke{from{transform:translateX(-4%)}to{transform:translateX(96%)}}
+@media(prefers-reduced-motion:reduce){.loading-track::after{animation:none;width:100%}}
+.experience:has(.pano-error) .visit-loading{display:none}
 .experience .download-view{position:absolute;top:max(18px,env(safe-area-inset-top));right:16px;z-index:3;display:flex;align-items:center;gap:10px;min-height:44px;padding:0 16px;font-size:12px;border:1px solid #fff4;border-radius:32px;background:#151513b8;backdrop-filter:blur(14px)}
 .experience .actions button{position:relative;white-space:nowrap;min-height:38px}
 .draft-badge{position:absolute;top:-4px;right:-1px;display:grid;place-items:center;min-width:17px;height:17px;padding:0 4px;background:#edd4ab;color:#322b22;font:600 10px var(--sans);border-radius:20px;letter-spacing:0}

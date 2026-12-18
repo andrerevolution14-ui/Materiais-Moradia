@@ -32,7 +32,7 @@ export function RequestShortcut({count,draft,onClick,compact=false}){
 
 // Stay mounted across view and panel changes. A delayed response must update
 // the draft it belongs to, even if the client has moved to another room.
-export default function RoomRequests({slug,scene,data,panel,onOpen,onClose,onSent}){
+export default function RoomRequests({slug,scopeKey,scene,data,panel,onOpen,onClose,onSent}){
   const room=scene.room;
   const [drafts,setDrafts]=useState({});
   const [sending,setSending]=useState({});
@@ -46,9 +46,9 @@ export default function RoomRequests({slug,scene,data,panel,onOpen,onClose,onSen
   const others=history.length<data.requests.length;
   const note=feedback[room];
   useEffect(()=>{
-    const initial=readDraft(slug,room);
+    const initial=readDraft(scopeKey,room);
     setDrafts(prev=>prev[room]?prev:{...prev,[room]:initial});
-  },[slug,room]);
+  },[scopeKey,room]);
   useEffect(()=>{
     setShowAll(false);
     if(!open)setFeedback(prev=>prev[room]?.success?{...prev,[room]:null}:prev);
@@ -62,7 +62,7 @@ export default function RoomRequests({slug,scene,data,panel,onOpen,onClose,onSen
 
   function update(value){
     setDrafts(prev=>({...prev,[room]:value}));
-    writeDraft(slug,room,value);
+    writeDraft(scopeKey,room,value);
   }
   function message(value){setFeedback(prev=>({...prev,[room]:value}));}
   async function send(event){

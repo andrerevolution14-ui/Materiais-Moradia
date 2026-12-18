@@ -20,6 +20,12 @@ export const PATCH = handle(async (request, {params}) => {
   const denied = guard(request); if (denied) return denied;
   const {slug} = await params, b = await body(request, 4096), session = await store.getSession(slug);
   if (!session) return fail(404, 'Sessão não encontrada.');
+  if(b.action==='reset-selections'){
+    if(typeof b.generation!=='string' || b.confirm!==slug)return fail(400,'Confirme a sessão a repor.');
+    const saved=await store.resetSelections(slug,b.generation);
+    if(!saved)return fail(409,'Esta sessão já mudou. Volte a abri-la antes de continuar.');
+    return json({slug:saved.slug,ok:true});
+  }
   const patch = {};
   if (typeof b.name === 'string' && b.name.trim()) patch.name = b.name.trim().slice(0, 80);
   if (typeof b.notes === 'string') patch.notes = b.notes.slice(0, 2000);

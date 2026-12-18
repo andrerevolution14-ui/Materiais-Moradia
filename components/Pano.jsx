@@ -31,8 +31,10 @@ const MIN_FOV = 80;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 
-export default function Pano({source, version = 0, view: initial, target, locked = false, minFov = MIN_FOV, insetPanel = false, hotspots = [], onHotspot, labelFor, points = [], onPoint, className, children, exportName}) {
+export default function Pano({source, version = 0, onPaint, view: initial, target, locked = false, minFov = MIN_FOV, insetPanel = false, hotspots = [], onHotspot, labelFor, points = [], onPoint, className, children, exportName}) {
   const ready = !!source;
+  const uploaded=useRef(null), onPaintRef=useRef(onPaint);
+  onPaintRef.current=onPaint;
   const [exporting,setExporting] = useState(false), [exportError,setExportError] = useState(false);
   const [photo,setPhoto] = useState(null), preview = useRef(null);
   useEffect(() => {
@@ -54,6 +56,10 @@ export default function Pano({source, version = 0, view: initial, target, locked
     g.uniform1f(g.u.tx,lens.tx); g.uniform1f(g.u.ty,lens.ty); g.uniform1f(g.u.shift,lens.shift);
     g.uniform3fv(g.u.balance,v.balance || [1,1,1]);
     g.drawArrays(g.TRIANGLES, 0, 6);
+    if(uploaded.current!==null && !g.isContextLost()){
+      onPaintRef.current?.(uploaded.current);
+      uploaded.current=null;
+    }
   }
 
   useEffect(() => {
@@ -84,7 +90,7 @@ export default function Pano({source, version = 0, view: initial, target, locked
       const max = g.getParameter(g.MAX_RENDERBUFFER_SIZE);
       const resize = () => {
         const r = host.current.getBoundingClientRect();
-        const d = Math.min(devicePixelRatio || 1, 2, max / Math.max(r.width, r.height, 1));
+        const d = Math.min(devicePixelRatio || 1, Math.sqrt(8388608 / Math.max(1,r.width*r.height)), max / Math.max(r.width, r.height, 1));
         c.width = Math.max(1, r.width * d | 0); c.height = Math.max(1, r.height * d | 0); setSize([r.width, r.height]); redraw();
       };
       ro = new ResizeObserver(resize); ro.observe(host.current); resize();
@@ -99,11 +105,12 @@ export default function Pano({source, version = 0, view: initial, target, locked
   useEffect(() => {
     const g = gl.current; if (!g || g.isContextLost()) return;
     // Keep the previous frame behind the loading veil until the new room is ready.
+    uploaded.current=null;
     if (!source) return;
     try {
       g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, source);
       if (g.getError() !== g.NO_ERROR) throw new Error('A imagem excede a memória disponível. Volte a abrir a vista.');
-      g.uniform2f(g.u.ts, source.width || source.naturalWidth, source.height || source.naturalHeight); setRenderError(''); redraw();
+      g.uniform2f(g.u.ts, source.width || source.naturalWidth, source.height || source.naturalHeight); uploaded.current=version; setRenderError(''); redraw();
     } catch (e) { setRenderError(e.message); }
   }, [source, version, contextVersion]);
   useEffect(() => { if (initial && ready) { maxF.current=118; view.current = {...initial}; redraw(); } }, [initial,ready]);

@@ -40,11 +40,25 @@ function Detail({slug}){
   const [d,setD]=useState(null),[room,setRoom]=useState(null),[err,setErr]=useState('');
   const load=useCallback(async()=>{const j=await api(`/api/admin/sessions/${slug}`);setD(j);setRoom(r=>r||j.rooms[0]?.id);},[slug]);
   useEffect(()=>{load().catch(e=>setErr(e.message));},[load]);
+  const [resetting,setResetting]=useState(false);
   if(!d)return <p className="err">{err||'A carregar…'}</p>;
   const cur=d.rooms.find(r=>r.id===room)||d.rooms[0];
+  const reset=async()=>{
+    if(resetting || !confirm(`Repor os materiais originais de ${d.name} (/${slug}) em todas as divisões? As escolhas passam para o histórico e os rascunhos anteriores deixam de ser usados.`))return;
+    setResetting(true);setErr('');
+    try{
+      await api('/api/admin/sessions/'+slug,{method:'PATCH',body:{action:'reset-selections',confirm:slug,generation:d.generation}});
+      await load();
+    }catch(error){setErr(error.message);}
+    finally{setResetting(false);}
+  };
   const toggle=async(product,on)=>{await api(`/api/admin/sessions/${slug}`,{method:'PATCH',body:{allow:{room:cur.id,product,on}}});load();};
   return <><div className="row" style={{justifyContent:'space-between'}}><div><h2 style={{margin:0,fontFamily:'var(--serif)',fontWeight:400}}>{d.name}</h2><p className="muted" style={{margin:'4px 0 0'}}>{typeof location!=='undefined'&&location.origin}/{slug}</p></div>
     <button className="btn ghost" onClick={async()=>{if(confirm('Apagar esta sessão e os seus pedidos?')){await api(`/api/admin/sessions/${slug}`,{method:'DELETE'});location.reload();}}}>Apagar</button></div>
+    <div className="row" style={{marginTop:14}}>
+      <button className="btn ghost" disabled={resetting} onClick={reset}>{resetting?'A repor…':'Repor materiais originais'}</button>
+      {err && <p className="err" role="alert">{err}</p>}
+    </div>
     <details className="box" style={{marginTop:16}}>
       <summary style={{cursor:'pointer'}}>Histórico de escolhas</summary>
       {!!d.archived?.length&&<><h3>Registos de opções anteriores</h3>
