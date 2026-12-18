@@ -9,7 +9,7 @@
     "start": "next start --port ${PORT:-8791}",
     "test": "node --test tests/*.test.mjs",
     "verify:release": "node scripts/verify-release.mjs",
-    "format:check": "prettier --check app/api lib/server lib/catalog.server.js lib/sessionAddress.js lib/changeRequests.js lib/modelView.js next.config.mjs proxy.js scripts/verify-release.mjs tests/server*.test.mjs tests/catalog-access.test.mjs tests/change-requests.test.mjs tests/delivery.test.mjs components/Admin.jsx components/RoomRequests.jsx app/3d/page.jsx app/error.jsx app/not-found.jsx 'app/[slug]/page.jsx' app/layout.jsx lib/visit.js",
+    "format:check": "prettier --check app/api lib/server lib/catalog.server.js lib/sessionAddress.js lib/changeRequests.js lib/modelView.js next.config.mjs proxy.js scripts/verify-release.mjs tests/server*.test.mjs tests/catalog-access.test.mjs tests/change-requests.test.mjs tests/delivery.test.mjs components/Admin.jsx components/RoomRequests.jsx app/3d/page.jsx app/error.jsx app/not-found.jsx 'app/[slug]/page.jsx' app/layout.jsx lib/visit.js lib/selectionSummary.js components/SelectionSummary.jsx tests/selection-summary.test.mjs",
     "verify": "npm run format:check && npm test && npm run build && npm run verify:release"
   },
   "dependencies": {

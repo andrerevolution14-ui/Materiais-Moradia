@@ -53,6 +53,18 @@ O rascunho identifica a sessão, a versão da visita, a divisão e o elemento. A
 
 Uma reposição cria uma nova versão da visita. Conserva o histórico, os pedidos e as notas. Um separador antigo precisa de recarregar a visita para poder gravar novamente. Desativar uma referência conserva o respetivo registo e retira a opção das novas escolhas.
 
+### O que conta como uma escolha
+
+A planta da moradia determina o que se guarda. O [resumo](lib/selectionSummary.js) usa os mesmos identificadores da visita. Há três casos especialmente importantes na revisão com o comprador.
+
+| Situação na visita | Resultado esperado no resumo |
+| --- | --- |
+| Mudar o pavimento na cozinha e voltar a vê-lo nas duas vistas da sala | Uma única decisão em «Pavimento · sala e cozinha». A fotografia inicial mostra Carvalho Junia. |
+| Manter as portas de madeira do roupeiro da suíte e acrescentar o remate em pladur | A comparação mostra a mudança de montagem, mesmo com a mesma madeira. |
+| Retirar uma escolha para voltar a ver a bancada em pedra escura | A bancada volta a ficar por confirmar. Escolher «Guardar original» confirma expressamente a pedra escura. |
+
+Os [testes do resumo](tests/selection-summary.test.mjs) verificam estas regras com o catálogo da moradia.
+
 ### Representação dos materiais
 
 O panorama abre na melhor resolução compatível com o dispositivo e conserva a imagem anterior durante a composição. Parte dos ficheiros HD foi ampliada a partir de imagens de resolução inferior. A visita é uma simulação. A validação final das cores, juntas e acabamentos deve ser feita com amostras físicas e fichas técnicas.

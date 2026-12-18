@@ -160,10 +160,37 @@
 .choice-info>*{display:block}
 .choice-info b{font-weight:500;font-size:15px}
 .choice-info small,.summary-note{font-size:12px;color:#66655e}
-.choice-row[data-chosen="true"] .choice-info>span{font-size:12px;color:#655f57}
+.choice-row[data-chosen="true"] .choice-info>span:first-child{font-size:12px;color:#655f57}
 .choice-arrow{font-size:18px;color:#54524b;padding:4px}
 .choice-revert{font-size:12px;text-decoration:underline;text-underline-offset:3px;min-height:42px}
-.only-drafts [data-has-drafts="false"],.only-drafts .choice-row[data-draft="false"]{display:none}
+.summary-print-draft{display:none}
+.summary-bar button,.room-caption>span{flex:none}
+.choice-info .finish-change{
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);
+  align-items:baseline;
+  gap:14px;
+  margin:5px 0;
+  color:var(--ink);
+  line-height:1.35;
+}
+.finish-change small{display:block;color:#736754;font-size:11px;margin-bottom:3px}
+.finish-change>span:first-child{color:#655f57;font-size:14px}
+.finish-change>span[aria-hidden]{align-self:center;color:#8f7856;font-size:18px}
+.choice-info small.conflict{color:#8f3a24}
+.visit-summary .room-warning{background:#f7f5f0;color:#61523d;border-left:2px solid #aa8d64;line-height:1.45}
+.choice-row[data-draft="true"] .choice-info>span:first-child{font-size:12px;color:#655f57}
+.choice-row[data-draft="true"] em{font-style:normal;color:#80501f}
+@media(max-width:540px){
+  .choice-info .finish-change{grid-template-columns:1fr;gap:6px}
+  .finish-change>span[aria-hidden]{display:none}
+  .finish-change small{margin:0}
+  .choice-row[data-draft="true"]{align-items:flex-start}
+  .choice-row[data-draft="true"] .choice-edit{align-items:flex-start}
+  .choice-revert{margin-top:4px}
+  .summary-bar button{max-width:48%}
+  .room-caption{align-items:baseline}
+}
 .summary-actions{padding:15px 26px;border-top:1px solid var(--line);font-size:13px;color:#50534b;background:#faf9f6}
 .summary-actions .btn{flex:none;letter-spacing:.07em}
 @media(max-width:760px){
@@ -186,7 +213,9 @@
 @media print{
   body:has(.visit-summary),html:has(.visit-summary){background:white;height:auto;overflow:visible}
   .experience:has(.visit-summary),.experience .visit-summary,.visit-summary .drawer-head,.visit-summary .summary-body{display:block;position:static;height:auto;width:auto;max-height:none;overflow:visible;transform:none;box-shadow:none;background:white;color:black;padding:0}
-  .experience:has(.visit-summary)>:not(.visit-summary),.visit-summary :is(.x,.summary-actions,.summary-bar button,.choice-arrow,.choice-revert,.choice-row[data-chosen="false"],.room-summary[data-chosen="0"]){display:none}
+  .experience:has(.visit-summary)>:not(.visit-summary),.visit-summary :is(.x,.summary-actions,.summary-bar button,.choice-arrow,.choice-revert,.choice-row[data-chosen="false"][data-draft="false"],.room-summary[data-chosen="0"][data-has-drafts="false"]){display:none}
+  .visit-summary .summary-print-draft{display:block;font-weight:600}
+  .visit-summary .choice-row[data-draft="true"]{display:flex}
   .visit-summary .choice-row[data-chosen="true"]{display:flex}
   .visit-summary .room-summary:not([data-chosen="0"]){display:block}
   .visit-summary .choice-edit{padding:7px 0}

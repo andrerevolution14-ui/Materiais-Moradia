@@ -50,7 +50,7 @@ function FloorInfo({chosen,rid}) {
     {chosen && <div>{[chosen.ref && 'Ref. '+chosen.ref,chosen.format].filter(Boolean).join(' · ')}</div>}
     {isVinyl(chosen) && <div className="floor-description">{chosen.description}</div>}
     {rid==='sala' ? 'A sala e a cozinha partilham o mesmo pavimento.' :
-      !chosen ? 'Escolhe uma amostra para comparar os acabamentos.' : null}
+      !chosen ? 'Escolha uma amostra para comparar os acabamentos.' : null}
   </div>;
 }
 const variantMask = (scene, part, index) => maskUrl(scene, part+'@'+index+
@@ -554,7 +554,7 @@ export default function SessionApp({slug, requestScene}) {
   const canCompare = original || groups.some(({g,rid,anchor,mask,finish}) =>
     (anchor || mask || finish) && effective(rid,g.part));
   const chosenCount = data.rooms.reduce((n,r) =>
-    n + r.groups.filter(g=>r.selection[g.part]).length,data.archived?.length || 0);
+    n + r.groups.filter(g=>r.selection[g.part]).length,0);
   const changingRoom = frame.scene !== sceneId;
   const loadingScene = changingRoom || painted===0;
   const showPoints = !clean && !original && !loadingScene && (!panel || panel === 'materiais');
@@ -636,7 +636,7 @@ export default function SessionApp({slug, requestScene}) {
               <span className="gl"><b>{label}</b><small>{choice ? (wardrobe ? wardrobeDescription(sel) : choice.title) : isPending ? 'Remover escolha' : initial ? 'Original · '+initial.title : 'Por escolher'}{isPending && <em> · por guardar</em>}{!shown ? ' · só no catálogo' : ''}</small></span><span className="chev">{isOpen ? '−' : '+'}</span>
             </button>
             {isOpen && <div className={basinGroup ? 'options basin-options' : floor ? 'options floor-options' : wcTiles || kitchenWall ? 'options wall-options' : door ? 'options door-options' : wardrobe ? 'options wardrobe-options' : 'options'}>
-              {previousOnly && <div className="finish-note" role="status"><strong>{chosen.title} · escolha anterior</strong>Esta referência continua guardada. Já não está disponível na simulação. Só muda se guardares outra opção.</div>}
+              {previousOnly && <div className="finish-note" role="status"><strong>{chosen.title} · escolha anterior</strong>Esta referência continua guardada. Já não está disponível na simulação. Só muda se guardar outra opção.</div>}
               {wardrobe && <div role="group" aria-label="Montagem do roupeiro" className="wardrobe-installation">
                 {[false,true].map(value=><button key={String(value)} type="button" aria-pressed={fitted===value}
                   disabled={!!registering} onClick={()=>choose(rid,g.part,activeId,value)}>
@@ -646,7 +646,7 @@ export default function SessionApp({slug, requestScene}) {
               {initial?.sample && <button className="option original-option" aria-pressed={activeId === initial.id}
                 disabled={!!registering} onClick={() => choose(rid,g.part,initial.id)}>
                 <OriginalSample sample={firstSample}/>
-                <span><small>Original</small><b>{initial.title}</b></span>
+                <span><small>{wardrobe && fitted ? 'Frente original · embutida' : 'Original'}</small><b>{initial.title}</b></span>
               </button>}
               {opts.map((p,index) => <Fragment key={p.id}>
                 {basinGroup && (index===0 || isInsetBasin(p.id)!==isInsetBasin(opts[index-1].id)) &&
@@ -695,8 +695,8 @@ export default function SessionApp({slug, requestScene}) {
                   : <>{chosen.title} · {(chosen.description||chosen.format).toLowerCase()} · simulação</>}</strong>}
                 {chosen?.id === g.previousProduct?.id && g.previousProduct && 'Escolha anterior guardada. '}
                 {chosen && !chosen.ref ? chosen.detail : kitchenWall
-                  ? chosen ? 'Peças de altura inteira, recortadas à medida.' : 'Escolhe uma cerâmica ou uma placa contínua para a parede.'
-                  : chosen?.color || 'Escolhe um acabamento para o ver na bancada.'}
+                  ? chosen ? 'Peças de altura inteira, recortadas à medida.' : 'Escolha uma cerâmica ou uma placa contínua para a parede.'
+                  : chosen?.color || 'Escolha um acabamento para o ver na bancada.'}
               </div>}
               {screen && <div className="finish-note" aria-live="polite">
                 <strong>{chosen?.title}</strong>{screens[chosen?.id]?.detail} Medidas e fixação a confirmar em obra.
@@ -708,8 +708,8 @@ export default function SessionApp({slug, requestScene}) {
               {basinGroup && <div className="finish-note" aria-live="polite">
                 {chosen && <strong>{chosen.brand}{chosen.ref && ' · Ref. '+chosen.ref}{basin &&
                   <> · {basin.inset ? chosen.format.split(' · ')[0] : basin.shape || 'Ø '+basin.diameter+' cm'}</>}</strong>}
-                {!basin ? 'Escolhe um lavatório para o veres no móvel.' :
-                  basin.inset ? <>{chosen.color}. {basin.under ? 'Montagem sob tampo a confirmar com o fabricante.' : 'Confirma as medidas e o encaixe no móvel.'}</> :
+                {!basin ? 'Escolha um lavatório para ver como assenta no móvel.' :
+                  basin.inset ? <>{chosen.color}. {basin.under ? 'Montagem sob tampo a confirmar com o fabricante.' : 'Confirme as medidas e o encaixe no móvel.'}</> :
                   ensuite && basin.enlarged ? 'Cuba de pousar ampliada na simulação.' : 'Cuba de pousar sobre o tampo.'}
               </div>}
               {wardrobe && <div className="finish-note" aria-live="polite">
@@ -720,19 +720,19 @@ export default function SessionApp({slug, requestScene}) {
               </div>}
               {lever && !attic && <div className="finish-note" aria-live="polite">
                 {chosen && <strong>{chosen.brand} · Ref. {chosen.ref} · {chosen.color}</strong>}
-                {rid==='wc-suite' ? 'O puxador é visível nos dois lados da porta.' : 'O puxador mantém-se quando mudas a cor da porta.'}
+                {rid==='wc-suite' ? 'O puxador é visível nos dois lados da porta.' : 'Ao mudar a cor da porta, o puxador mantém-se.'}
               </div>}
               {floor && !previousOnly && <FloorInfo chosen={chosen} rid={rid}/>}
               {compare && !floor && <div className="finish-note" aria-live="polite">
                 {chosen && <strong>{[chosen.brand,chosen.ref && 'Ref. '+chosen.ref,chosen.format].filter(Boolean).join(' · ')}</strong>}
                 {lever ? 'A escolha aplica-se às duas portas do sótão.' :
-                  'Podes comparar o acabamento nas duas vistas antes de o guardar.'}
+                  'Compare o acabamento nas duas vistas antes de o guardar.'}
               </div>}
               {vanity && <div className="finish-note" aria-live="polite">
                 {chosen && <><strong>{vanityModels[chosen.id]?.layout} · {chosen.format}</strong>
                   {chosen.brand}{chosen.ref && ' · Ref. '+chosen.ref}<br/></>}
                 {chosen && chosen.id !== 'movel-avoreli-verde'
-                  ? 'Montagem suspensa simulada. Confirma com o fornecedor se este modelo permite fixação à parede sem pés.'
+                  ? 'Montagem suspensa simulada. Confirme com o fornecedor se este modelo permite fixação à parede sem pés.'
                   : 'Móvel suspenso. O lavatório pode ser escolhido à parte.'}
               </div>}
               {wcTiles && !previousOnly && <div className="finish-note" aria-live="polite">
@@ -743,7 +743,7 @@ export default function SessionApp({slug, requestScene}) {
                 {chosen && <strong>{chosen.brand} · {chosen.ref} · {chosen.format}</strong>}
                 Simulação do modelo suspenso.
               </div>}
-              {seat && <p className="finish-note">A simulação adapta o tampo à sanita. Confirma a forma e as fixações com o fornecedor.</p>}
+              {seat && <p className="finish-note">A simulação adapta o tampo à sanita. Confirme a forma e as fixações com o fornecedor.</p>}
               {finish && !wcTiles && !screen && !shower && !basinGroup && !lever && !vanity && !toilet && !seat && <div className="finish-note">
                 {(ensuite || principal) && chosen && <strong>{chosen.brand} · Ref. {chosen.ref} · {chosen.format}</strong>}
                 Simulação do acabamento na peça atual. A forma e as medidas variam conforme o modelo.
@@ -784,7 +784,7 @@ export default function SessionApp({slug, requestScene}) {
         <button key={s.id} aria-pressed={s.id === sceneId} onClick={() => navigate(s.id)}><img src={thumbUrl(s.id)} alt="" loading="lazy"/><span>{s.title}<small>{s.detail}</small></span></button>)}</div></section>)}
     </aside>}
 
-    {panel === 'resumo' && <SelectionSummary data={data} products={products} pending={pending} index={index} navigate={navigate}
+    {panel === 'resumo' && <SelectionSummary data={data} pending={pending} index={index} navigate={navigate}
       onContinue={next?advance:()=>setPanel('modelo')} nextLabel={next?nextLabel:'Ver em 3D'} error={msg} saving={!!registering} save={()=>register(drafts)} revert={revert}
       onClose={()=>setPanel(null)}/>}
     <RoomRequests key={scopeKey} scopeKey={scopeKey} data={data} slug={slug} scene={scene} panel={panel}
@@ -813,7 +813,7 @@ export default function SessionApp({slug, requestScene}) {
     </div>}
     <footer className="status">
       <span>{chosenCount===1?'1 escolha guardada':chosenCount+' escolhas guardadas'}{!!drafts.length && ' · '+drafts.length+' por guardar'}</span>
-      <span className="hint">Arrasta para explorar · Toca num ponto para escolher materiais</span>
+      <span className="hint">Arraste para explorar · Toque num ponto para escolher materiais</span>
     </footer>
   </div>;
 }
@@ -856,7 +856,7 @@ function Model({data, colors, pending, roomId, index, navigate, products}) {
     </div>
     <div className="model"><Casa3D finishes={finishes} fittedWardrobe={!!suite && builtInWardrobe(wardrobe)}
       detailRoom={room} cutY={room==='wc-servico'?142:room==='sotao'?785:camera.cut} focus={camera}/></div>
-    <p className="muted">O modelo aproxima os acabamentos nas superfícies disponíveis. Abre a vista 360° para confirmar cada peça e o respetivo formato.</p>
+    <p className="muted">O modelo mostra a distribuição dos acabamentos. Abra a vista 360° para ver o formato e os pormenores de cada peça.</p>
     <div className="model-choices">{items.map(([key,{view,group}])=>{
       const id=selected(data.rooms.find(r=>r.id===group.rid),group.g.part,pending);
       const p=products.get(baseId(id));
