@@ -1,10 +1,13 @@
-import {checkPassword, makeCookie, clearCookie, adminConfigured} from '../../../../lib/server/auth';
-import {handle, fail, body} from '../../../../lib/server/http';
-export const POST = handle(async request => {
-  if (!adminConfigured()) return fail(503, 'ADMIN_PASSWORD não está definida no servidor.');
-  const {password, logout} = await body(request, 1024);
-  if (logout) return new Response('{}', {headers: {'Set-Cookie': clearCookie(), 'content-type': 'application/json'}});
-  await new Promise(r => setTimeout(r, 400));
-  if (!checkPassword(password)) return fail(401, 'Palavra-passe incorreta.');
-  return new Response('{}', {headers: {'Set-Cookie': makeCookie(), 'content-type': 'application/json'}});
+import { adminConfigured, checkPassword, clearCookie, makeCookie } from '../../../../lib/server/auth.js';
+import { body, checkLimit, fail, handle, json } from '../../../../lib/server/http.js';
+
+export const POST = handle(async (request) => {
+  const input = await body(request, 1024);
+  if (input.logout === true) return json({}, 200, { 'Set-Cookie': clearCookie() });
+  const rejected = await checkLimit(request, 'login');
+  if (rejected) return rejected;
+  if (!adminConfigured()) return fail(503, 'A área do consultor está temporariamente indisponível.');
+  if (!checkPassword(input.password))
+    return fail(401, 'Não foi possível iniciar sessão. Verifique a palavra-passe.');
+  return json({}, 200, { 'Set-Cookie': makeCookie() });
 });

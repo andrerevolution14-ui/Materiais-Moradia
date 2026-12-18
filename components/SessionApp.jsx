@@ -384,7 +384,7 @@ export default function SessionApp({slug, requestScene}) {
         if(!show(fallback,0))throw new Error('Não foi possível carregar esta vista.');
         if(hd)setRenderError('A imagem de alta resolução não carregou. Tente novamente.');
       } catch (e) {
-        if (live) setRenderError(e.message || 'Não foi possível atualizar o material.');
+        if (live) setRenderError(e?.message?.startsWith('Não foi possível') ? e.message : 'Não foi possível atualizar o material.');
       } finally { if (live) setBusy(false); }
     });
     return () => { live = false; };
@@ -476,14 +476,14 @@ export default function SessionApp({slug, requestScene}) {
         setRegistering(key);
         const res = await fetch('/api/s/' + slug + '/selection', {
           method:'PUT', headers:{'content-type':'application/json'},
-          body:JSON.stringify({room,part,product,generation:data.generation}), signal:AbortSignal.timeout(20000)
+          body:JSON.stringify({room,part,product,before:changes[key].before,generation:data.generation}), signal:AbortSignal.timeout(20000)
         });
         const j = await res.json();
         if (!res.ok || j.slug !== slug || !j.selections || (j.selections[room]?.[part] || null) !== product) {
           setMsg(j.error || 'Não foi possível confirmar a escolha. Tente novamente.');
           return;
         }
-        setData(d => ({...d,rooms:d.rooms.map(r => ({...r,selection:j.selections[r.id] || {}}))}));
+        setData(d => ({...d,archived:j.archived??d.archived,rooms:d.rooms.map(r => ({...r,selection:j.selections[r.id] || {}}))}));
         setPending(p => { const next = {...p}; delete next[key]; return next; });
       }
       setSaveNotice({scene:sceneId,multiple:keys.length>1});

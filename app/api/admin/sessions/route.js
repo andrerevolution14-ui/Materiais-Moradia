@@ -1,19 +1,46 @@
-import {store} from '../../../../lib/server/store';
-import {defaultAllowed,selectionCount} from '../../../../lib/catalog.server';
-import {isAdmin} from '../../../../lib/server/auth';
-import {handle, json, fail, body, SLUG, RESERVED, slugify} from '../../../../lib/server/http';
+import { store } from '../../../../lib/server/store.js';
+import { defaultAllowed, selectionCount } from '../../../../lib/catalog.server.js';
+import { isAdmin } from '../../../../lib/server/auth.js';
+import { handle, json, fail, body } from '../../../../lib/server/http.js';
+import { SLUG, RESERVED, slugify } from '../../../../lib/sessionAddress.js';
+
 export const dynamic = 'force-dynamic';
-export const GET = handle(async request => {
-  if (!isAdmin(request)) return fail(401, 'Sem sessão de administrador.');
+const unauthorized = () => fail(401, 'Inicie sessão na área do consultor.');
+
+export const GET = handle(async (request) => {
+  if (!isAdmin(request)) return unauthorized();
   const [sessions, counts] = await Promise.all([store.listSessions(), store.openRequestCounts()]);
-  return json({sessions: sessions.map(s => ({slug: s.slug, name: s.name, updatedAt: s.updatedAt, chosen: selectionCount(s), openRequests: counts.get(s.slug) || 0}))});
+  return json({
+    sessions: sessions.map((session) => ({
+      slug: session.slug,
+      name: session.name,
+      updatedAt: session.updatedAt,
+      chosen: selectionCount(session),
+      openRequests: counts.get(session.slug) || 0,
+    })),
+  });
 });
-export const POST = handle(async request => {
-  if (!isAdmin(request)) return fail(401, 'Sem sessão de administrador.');
-  const {name, slug} = await body(request, 2048);
-  if (typeof name !== 'string' || !name.trim()) return fail(400, 'Indique o nome do cliente.');
-  const s = slugify(slug || name);
-  if (!SLUG.test(s) || RESERVED.has(s)) return fail(400, 'Endereço inválido ou reservado.');
-  const created = await store.createSession({slug: s, name: name.trim().slice(0, 80), allowed: defaultAllowed(), selections: {}});
-  return created ? json({slug: s}, 201) : fail(409, 'Já existe uma sessão com esse endereço.');
+
+export const POST = handle(async (request) => {
+  if (!isAdmin(request)) return unauthorized();
+  const { name, slug } = await body(request, 2048);
+  if (
+    typeof name !== 'string' ||
+    !name.trim() ||
+    name.trim().length > 80 ||
+    /[\u0000-\u001f]/.test(name)
+  ) {
+    return fail(400, 'Indique um nome até 80 caracteres.');
+  }
+  if (slug !== undefined && (typeof slug !== 'string' || !slug.trim()))
+    return fail(400, 'Endereço inválido.');
+  const address = slugify(slug ?? name);
+  if (!SLUG.test(address) || RESERVED.has(address)) return fail(400, 'Endereço inválido ou reservado.');
+  const created = await store.createSession({
+    slug: address,
+    name: name.trim(),
+    allowed: defaultAllowed(),
+    selections: {},
+  });
+  return created ? json({ slug: address }, 201) : fail(409, 'Já existe uma sessão com esse endereço.');
 });

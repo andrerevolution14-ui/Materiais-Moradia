@@ -94,7 +94,7 @@ export default function Pano({source, version = 0, onPaint, view: initial, targe
         c.width = Math.max(1, r.width * d | 0); c.height = Math.max(1, r.height * d | 0); setSize([r.width, r.height]); redraw();
       };
       ro = new ResizeObserver(resize); ro.observe(host.current); resize();
-    } catch (e) { setRenderError(e.message); }
+    } catch { setRenderError('Não foi possível apresentar a vista 360°. Atualize a página ou use outro navegador.'); }
     return () => {
       ro?.disconnect(); cancelAnimationFrame(raf.current); cancelAnimationFrame(anim.current); gl.current = null;
       c.removeEventListener('webglcontextlost', lost); c.removeEventListener('webglcontextrestored', restored);
@@ -111,7 +111,7 @@ export default function Pano({source, version = 0, onPaint, view: initial, targe
       g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, source);
       if (g.getError() !== g.NO_ERROR) throw new Error('A imagem excede a memória disponível. Volte a abrir a vista.');
       g.uniform2f(g.u.ts, source.width || source.naturalWidth, source.height || source.naturalHeight); uploaded.current=version; setRenderError(''); redraw();
-    } catch (e) { setRenderError(e.message); }
+    } catch { setRenderError('Não foi possível apresentar a vista 360°. Atualize a página ou use outro navegador.'); }
   }, [source, version, contextVersion]);
   useEffect(() => { if (initial && ready) { maxF.current=118; view.current = {...initial}; redraw(); } }, [initial,ready]);
 

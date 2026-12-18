@@ -1,87 +1,81 @@
-# Domaine XXV — Atelier de materiais
+# Domaine XXV · Atelier de materiais
 
-Configurador de materiais para a cozinha e a casa de banho comum do 1.º andar da moradia Domaine XXV, em Oliveirinha, Aveiro.
+Configurador de acabamentos de uma moradia em Oliveirinha, Aveiro. A visita reúne nove panoramas de sete divisões, uma vista 3D e um painel de acompanhamento para o consultor.
 
-Aplicação Next.js com panoramas 360° em ecrã completo, adaptada a computador, iPad e telemóvel. Permite escolher três ambientes ou combinar acabamentos por elemento, consultar as fichas dos materiais e guardar propostas.
+Quem visita a casa pode experimentar um acabamento, comparar com a imagem original e confirmar a escolha. A equipa acompanha os registos, gere os materiais disponíveis em cada divisão e responde a pedidos de alteração.
 
-## Desenvolvimento
+[Contrato da API](docs/api.md) · [Testes de armazenamento](tests/server-storage.test.mjs) · [Verificação da aplicação compilada](scripts/verify-release.mjs)
 
-Requer Node.js 20.9 ou superior.
+## Verificar uma cópia do projeto
+
+Usar Node.js 24 ou superior e npm. Para executar a verificação completa numa cópia limpa bastam dois comandos.
 
 ```sh
 npm ci
-npm run dev
+npm run verify
 ```
 
-Pré-visualização em `http://127.0.0.1:8791`.
+O processo verifica a formatação do servidor, executa os testes, compila a aplicação e inicia uma instância temporária em `127.0.0.1`. Cria duas sessões fictícias, testa alterações concorrentes e pedidos repetidos, reinicia o servidor e confirma a persistência. Verifica também os cabeçalhos, os campos enviados ao comprador e os ficheiros JavaScript públicos. Os dados temporários são removidos no fim.
 
-```sh
-npm run build
-npm start
-```
+| Comando | Quando utilizar |
+| --- | --- |
+| `npm test` | Alterações ao catálogo, ao render ou às regras de gravação |
+| `npm run format:check` | Revisão do código do servidor e dos testes associados |
+| `npm run build` | Compilação de produção em `.next/` |
+| `npm run verify:release` | Repetir a verificação HTTP sobre a compilação existente |
+| `npm run verify` | Validação completa antes de integrar alterações |
 
-O build gera a aplicação Next.js em `.next/`. O comando `npm start` usa a porta definida em `PORT` ou a porta 8791.
+Os testes de armazenamento exercitam as mesmas operações em PostgreSQL local com PGlite, SQLite e JSON. A integração com uma instância remota do Neon e o desempenho gráfico em dispositivos reais precisam de validação própria.
 
-## Publicação no Vercel
+## Abrir uma visita local
 
-Importar este repositório com a framework **Next.js**, diretório raiz `./`, instalação `npm ci` e build `npm run build`. As definições estão em `vercel.json`. As sessões e os pedidos precisam de uma base de dados e de uma palavra-passe de administração. Consulte a secção de pedidos por divisão.
+1. Criar `.env.local` com uma palavra-passe exclusiva em `ADMIN_PASSWORD` e uma chave aleatória independente em `SESSION_SECRET`. Para gerar cada valor, executar `openssl rand -hex 32`. Deixar as ligações a bases de dados externas por definir.
+2. Executar `npm run dev` e abrir [a área do consultor](http://127.0.0.1:8791/admin).
+3. Criar a sessão **Teste** com o endereço `teste` se ainda não existir. Abrir [a visita de ensaio](http://127.0.0.1:8791/teste). Usar esta sessão para a revisão de materiais e de imagens.
 
-A integração GitHub/Vercel publica as alterações da branch `main`. Não enviar `node_modules`, `out`, `.next`, ficheiros `.env` ou pastas locais de trabalho para o repositório.
+Uma pré-visualização deve ter armazenamento próprio. Uma sessão separa as escolhas dentro de uma instalação. O código, as imagens e o catálogo base são comuns a todas as sessões da instalação.
 
-## Funcionalidades
+## Organização
 
-- Cozinha e casa de banho com escolhas independentes.
-- Ambientes Areia Natural, Grafite & Carvalho e Luz & Contraste.
-- Escolha de acabamentos para frentes, bancada, placa entre móveis, pavimento e puxadores da cozinha; paredes, duche e pavimento da casa de banho.
-- Ambas as divisões abrem no zoom mínimo. A cozinha aproxima ao editar; a casa de banho mantém o zoom mínimo e a direção da câmara.
-- Sessão atual conservada no separador; propostas guardadas no navegador.
-- Exportação de sessão JSON, imagem JPEG, panorama 360° e apresentação HTML autónoma com as duas divisões.
+| Área | Responsabilidade |
+| --- | --- |
+| [Visita](components/SessionApp.jsx) e [panorama](components/Pano.jsx) | Câmara, composição das camadas, amostras e registo por elemento |
+| [Regras da visita](lib/visit.js) | Rascunhos, comparação com o original e navegação entre vistas |
+| [Catálogo](lib/catalog.server.js) | Referências válidas, exclusões por divisão e apresentação por perfil |
+| [Rotas](app/api) e [HTTP](lib/server/http.js) | Validação, autorização, limites, erros e referências de diagnóstico |
+| [Armazenamento](lib/server/store.js) | Interface comum para PostgreSQL, SQLite e ficheiros locais |
+| [Consultor](components/Admin.jsx) | Disponibilidade de materiais, pedidos, notas e histórico |
+| [Modelo 3D](components/Casa3D.jsx) | Geometria da moradia, corte por piso e câmara |
 
-As propostas guardadas localmente não são sincronizadas entre dispositivos ou domínios. Para transferir uma proposta, exportar e importar a sessão JSON. A apresentação HTML pode ser enviada ao cliente e aberta sem instalar uma aplicação.
+### O que acontece ao registar uma escolha
 
-## Estrutura
+O rascunho identifica a sessão, a versão da visita, a divisão e o elemento. Ao confirmar, o navegador envia o valor anterior e a nova referência. O servidor valida o catálogo da sessão e confirma que a escolha continua atual. Uma alteração concorrente do mesmo elemento pode devolver `409`. A interface mantém as escolhas ainda por confirmar quando uma gravação falha.
 
-- `app/`: páginas, metadados e estilos responsivos.
-- `components/Atelier.jsx`: interface React e gestão das escolhas.
-- `lib/`: visualizador WebGL, geometria, catálogo, sessões e exportação.
-- `public/assets/`: panoramas aprovados, detalhes e amostras dos materiais.
-- `scripts/prepare-viewer.mjs`: prepara o visualizador usado nas apresentações exportadas; executado automaticamente antes do desenvolvimento e build.
+Uma reposição cria uma nova versão da visita. Conserva o histórico, os pedidos e as notas. Um separador antigo precisa de recarregar a visita para poder gravar novamente. Desativar uma referência conserva o respetivo registo e retira a opção das novas escolhas.
 
-## Materiais e imagens
+### Representação dos materiais
 
-O catálogo baseia-se no dossier Domaine XXV de três kits de materiais. A imagem é uma simulação: cores, texturas, juntas e acessórios devem ser confirmados com as amostras físicas, fichas dos fabricantes e projeto.
+O panorama abre na melhor resolução compatível com o dispositivo e conserva a imagem anterior durante a composição. Parte dos ficheiros HD foi ampliada a partir de imagens de resolução inferior. A visita é uma simulação. A validação final das cores, juntas e acabamentos deve ser feita com amostras físicas e fichas técnicas.
 
-Os panoramas WebP são preservados na resolução original. Os detalhes aprovados da cozinha corrigem o pavimento, puxadores, placa contínua entre móveis e acessórios. Apenas os recursos da divisão selecionada são carregados; os da outra divisão são obtidos ao navegar para ela.
+O modelo em `public/models/casa.glb` usa centímetros. A rota `/3d` aceita um corte em altura e uma posição de câmara, validados em [modelView.js](lib/modelView.js). O modelo base e os panoramas são recursos distintos.
 
-## Sessões por cliente, catálogo e pedidos externos
+## Configuração do servidor
 
-- `/nome` abre a sessão de um cliente: catálogo por divisão (dados em `data/` e imagens em `public/catalog/`, copiados do CatalogoMoradias; o catálogo vive agora só neste projeto), escolhas guardadas no servidor, sem preços visíveis, e caixa de alterações externas.
-- `/admin` (palavra-passe): cria sessões, copia o link, liga ou desliga materiais no catálogo de cada cliente, vê preços e desvio face ao plafond unitário, e trata os pedidos externos.
-- Os pedidos externos chegam ao painel tal como o cliente os escreveu (texto cru, com a divisão), sem processamento por IA.
+| Variável | Utilização |
+| --- | --- |
+| `ADMIN_PASSWORD` | Acesso ao painel do consultor. Sem este valor, a autenticação fica indisponível. |
+| `SESSION_SECRET` | Chave para as sessões do consultor e para os limites de utilização. Usar valores diferentes por ambiente. |
+| `DATABASE_URL` ou `POSTGRES_URL` | PostgreSQL via Neon. A primeira variável tem prioridade. Obrigatória no Vercel. |
+| `DATA_FILE` | Caminho local opcional. Por omissão, `.data/store.json`, com SQLite ao lado quando disponível. |
+| `SITE_URL` | Origem absoluta usada nos metadados de partilha. |
 
-## Pedidos por divisão
+Sem ligação externa, o servidor local usa SQLite quando disponível. Na primeira abertura importa o JSON existente e preserva o ficheiro de origem. O modo JSON é uma alternativa local de processo único. No Vercel, a falta da ligação PostgreSQL devolve indisponibilidade para as operações que precisam de armazenamento.
 
-Em cada panorama, **Pedir alteração** abre a caixa de texto da divisão atual. O mesmo botão aparece no painel de materiais. O rascunho fica nesse separador, separado por cliente e divisão. O envio é explícito e associa o texto à sessão, divisão e vista. O histórico apresenta os pedidos da divisão e permite consultar os restantes. Uma mensagem enviada pede a análise do consultor e não modifica a imagem 360°.
+O [Vercel](vercel.json) instala com `npm ci` e compila com `npm run build`. O servidor cria as tabelas e os índices necessários na primeira utilização. Verificar as permissões e a estratégia de cópias de segurança na base de dados de destino antes de publicar.
 
-Em `/admin`, abrir o cliente para consultar os pedidos, filtrar por divisão e voltar ao panorama. O estado é visível ao cliente. A nota interna de cada pedido é exclusiva do consultor. Quem possuir o endereço de uma sessão pode ler os respetivos pedidos, por isso deve usar-se um endereço separado para cada cliente.
+## Limites de acesso
 
-Em desenvolvimento com Node 22.13+ e sem ligação a PostgreSQL, a primeira abertura da aplicação importa `.data/store.json` para `.data/store.sqlite`. A importação preserva o JSON original. Os registos seguintes ficam na base SQLite. `DATA_FILE` pode apontar para um JSON de teste e a base correspondente será criada ao lado. Versões antigas do Node sem SQLite conservam o modo JSON. No Vercel, é necessário configurar `DATABASE_URL` ou `POSTGRES_URL` para o Neon, além de `ADMIN_PASSWORD` e, de preferência, `SESSION_SECRET`. A tabela `change_requests` é criada ou atualizada na primeira utilização. Os dados locais e de produção são independentes.
-
-## Vista 3D da moradia
-
-- `public/models/casa.glb` (23 MB): modelo do FBX `Moradia25-estudo-v25`, sem rua nem vizinhança, simplificado e comprimido (meshopt). 162 materiais com nomes estáveis, por exemplo `Cozinha V07 | lacado branco acetinado`. Unidades em centímetros; R/C a y=0, piso 1 a y≈300, sótão a y≈600.
-- `components/Casa3D.jsx`: visualizador three.js com corte por piso (`cutY`) e foco de câmara. `/3d?cut=262&cam=x,y,z&look=x,y,z` serve para afinar vistas.
-- `lib/views.js`: pisos e câmara por divisão. Só a sala e a cozinha têm câmara própria; as restantes abrem no piso respetivo.
-- Ainda por fazer: aplicar à malha o material escolhido (mapa material do modelo → componente do catálogo, por divisão) e afinar as câmaras das restantes divisões.
-
-### Qualidade da cozinha
-
-A cozinha abre numa vista ampla (118°), com o catálogo fechado. Os círculos abrem cada material, incluindo os puxadores; «Vista geral» repõe a orientação e o afastamento inicial. Os acabamentos só mudam ao clicar. «Registar» mantém o funcionamento existente de guardar a escolha para a divisão.
-
-O visualizador pede primeiro o panorama HD da divisão atual, com até 5760 × 2880 píxeis. A resolução adapta-se à memória e aos limites gráficos. A barra de entrada desaparece depois do primeiro desenho em 360°. Uma imagem mais pequena serve de recurso em caso de falha. A troca de acabamentos conserva a imagem anterior até à conclusão do novo render.
-
-O campo de entrada e os endereços aceitam maiúsculas, acentos e espaços. No painel do consultor, «Repor materiais originais» limpa as escolhas de uma única sessão e conserva o histórico, os pedidos e as notas. Os rascunhos antigos ficam separados das novas escolhas. Um separador aberto antes da reposição precisa de ser atualizado antes de voltar a guardar.
-
-Verificação: `npm test` cobre limites de memória, dispositivos 4K, máscaras de puxadores, composição sem `Canvas.filter`, mudanças canceladas e recuperação de um acabamento em falta. `npm run build` verifica a compilação de produção.
-
-Limite visual: as imagens HD existentes foram ampliadas a partir de panoramas menores; estas alterações aproveitam os ficheiros disponíveis, mas não recriam pormenor fotográfico que não existe nos originais. A atualização de renders/máscaras continua a ser feita pelos scripts de preparação de imagens.
+- O endereço de visita permite consultar as escolhas e os pedidos, enviar pedidos e gravar materiais. Um nome fácil de adivinhar oferece pouca privacidade. Reservar informação sensível para canais com autenticação.
+- O consultor entra com palavra-passe. A sessão assinada expira ao fim de 12 horas. A rotação da palavra-passe ou da chave invalida as sessões anteriores.
+- A API de visita omite preços, notas internas e histórico de gestão. Quem tem acesso ao repositório consegue consultar o catálogo comercial em `data/` e o histórico de versões. Para manter valores comerciais confidenciais, alojá-los fora de um repositório público.
+- Manter credenciais, bases de dados locais e dados reais dos compradores fora do Git.
